@@ -19,7 +19,7 @@ from sklearn.preprocessing import StandardScaler
 from sqlalchemy.orm import Session
 
 from proofloop.core.dataset import DatasetManager
-from proofloop.database.models import ExperimentRecord, ResearchMemoryRecord
+from proofloop.database.models import ExperimentRecord, HypothesisRecord, ProjectRecord, ResearchMemoryRecord
 
 
 CLASSIFICATION_CANDIDATES = [
@@ -155,22 +155,35 @@ class ResearchMemoryEngine:
         return rec
 
     @staticmethod
-    def _ensure_memory_backfill(db: Session, dataset_id: str) -> List[ResearchMemoryRecord]:
-        rows = (
+    def _ensure_memory_backfill(db: Session, dataset_id: str, project_ids: Optional[List[str]] = None) -> List[ResearchMemoryRecord]:
+        base_q = (
             db.query(ResearchMemoryRecord)
             .filter(ResearchMemoryRecord.dataset_key == dataset_id)
-            .order_by(ResearchMemoryRecord.created_at.desc())
-            .all()
         )
+        if project_ids:
+            user_exp_ids = [
+                eid[0] for eid in
+                db.query(ExperimentRecord.id)
+                .join(HypothesisRecord, ExperimentRecord.hypothesis_id == HypothesisRecord.id)
+                .filter(HypothesisRecord.project_id.in_(project_ids))
+                .all()
+            ]
+            if user_exp_ids:
+                base_q = base_q.filter(ResearchMemoryRecord.experiment_id.in_(user_exp_ids))
+            else:
+                return []
+        rows = base_q.order_by(ResearchMemoryRecord.created_at.desc()).all()
         if rows:
             return rows
 
         # Backfill legacy ExperimentRecords for this dataset if ResearchMemoryRecord is empty
-        exps = (
-            db.query(ExperimentRecord)
-            .order_by(ExperimentRecord.created_at.desc())
-            .all()
-        )
+        exp_q = db.query(ExperimentRecord)
+        if project_ids:
+            exp_q = (
+                exp_q.join(HypothesisRecord, ExperimentRecord.hypothesis_id == HypothesisRecord.id)
+                .filter(HypothesisRecord.project_id.in_(project_ids))
+            )
+        exps = exp_q.order_by(ExperimentRecord.created_at.desc()).all()
         backfilled: List[ResearchMemoryRecord] = []
         for e in exps:
             if not e.hypothesis or e.hypothesis.dataset_key != dataset_id:
@@ -210,9 +223,10 @@ class ResearchMemoryEngine:
         db: Session,
         dataset_id: str,
         preferred_metric: Optional[str] = None,
+        project_ids: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """Selects the optimal next experiment configuration from dataset profile + episodic Research Memory."""
-        rows = ResearchMemoryEngine._ensure_memory_backfill(db, dataset_id)
+        rows = ResearchMemoryEngine._ensure_memory_backfill(db, dataset_id, project_ids=project_ids)
 
         try:
             X, y, meta = DatasetManager.load_dataset(dataset_id)

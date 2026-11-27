@@ -18,10 +18,45 @@ from sklearn.feature_extraction.text import HashingVectorizer
 
 
 CUSTOM_DATASETS_DIR = "datasets"
+USER_DATASETS_SUBDIR = "users"
+USER_CSV_ID_PATTERN = re.compile(r"^csv:u(\d+):([^/\\]+)$")
 
 
 class DatasetManager:
     """Provides validated datasets and schema diagnostics across Classification, Regression, and Time-Series."""
+
+    @staticmethod
+    def parse_user_csv_owner(dataset_id: str) -> Optional[int]:
+        """Returns the owning user_id if dataset_id refers to a private user-uploaded CSV, else None."""
+        m = USER_CSV_ID_PATTERN.match(str(dataset_id or "").strip())
+        return int(m.group(1)) if m else None
+
+    @staticmethod
+    def get_user_csv_dir(user_id: int) -> str:
+        """Returns the per-account CSV storage directory for a given publisher user_id."""
+        return os.path.join(CUSTOM_DATASETS_DIR, USER_DATASETS_SUBDIR, f"u_{int(user_id)}")
+
+    @staticmethod
+    def _summarize_csv_entry(fpath: str, dataset_id: str, fname: str, source: str) -> Optional[Dict[str, Any]]:
+        try:
+            df = DatasetManager._read_csv_resilient(fpath, nrows=80)
+            with open(fpath, encoding="latin-1", errors="ignore") as f:
+                row_count = sum(1 for _ in f) - 1
+            df_clean, target_col = DatasetManager._clean_and_select_target(df)
+            is_reg = bool(
+                pd.api.types.is_float_dtype(df_clean[target_col]) and df_clean[target_col].nunique() > 15
+            )
+            return {
+                "id": dataset_id,
+                "name": fname.replace(".csv", "").replace("_", " ").title(),
+                "source": source,
+                "task": "regression" if is_reg else "classification",
+                "features": max(1, df_clean.shape[1] - 1),
+                "samples": max(0, row_count),
+                "description": f"User-uploaded CSV dataset ({fname}, target: {target_col})"
+            }
+        except Exception:
+            return None
 
     @staticmethod
     def _read_csv_resilient(fpath: str, nrows: Optional[int] = None) -> pd.DataFrame:

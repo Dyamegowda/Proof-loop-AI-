@@ -1,7 +1,17 @@
 const API_BASE = '/api/v1';
 
+let _publisherProjectId = null;
+
+export function setPublisherProjectId(projectId) {
+  _publisherProjectId = projectId || null;
+}
+
 async function request(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, options);
+  const headers = { ...(options.headers || {}) };
+  if (_publisherProjectId) {
+    headers['x-publisher-project-id'] = _publisherProjectId;
+  }
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
     try {

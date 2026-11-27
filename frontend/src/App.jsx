@@ -28,7 +28,7 @@ import {
   UserCheck,
   XCircle,
 } from 'lucide-react';
-import { api } from './api';
+import { api, setPublisherProjectId } from './api';
 import {
   BootstrapCIChart,
   CalibrationCurveChart,
@@ -97,7 +97,12 @@ export default function App() {
   const [publisher, setPublisher] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_PUB_KEY);
-      return saved ? JSON.parse(saved) : null;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setPublisherProjectId(parsed.default_project_id || null);
+        return parsed;
+      }
+      return null;
     } catch {
       return null;
     }
@@ -311,6 +316,7 @@ export default function App() {
     } catch {
       // ignore storage quota issue
     }
+    setPublisherProjectId(session.default_project_id || null);
     setPublisher(session);
     setForm((prev) => ({
       ...prev,
@@ -325,7 +331,16 @@ export default function App() {
     } catch {
       // ignore
     }
+    setPublisherProjectId(null);
     setPublisher(null);
+    setDashboard(null);
+    setDatasets([]);
+    setSelectedExp(null);
+    setDatasetInfo(null);
+    setRecommendation(null);
+    setKnowledgeGraph(null);
+    setReplayResult(null);
+    setBenchmarkData(null);
     setNotice('');
     setError('');
   };

@@ -15,6 +15,8 @@ from proofloop.database.models import (
     GraphEdgeRecord,
     GraphNodeRecord,
     HumanReviewRecord,
+    HypothesisRecord,
+    ProjectRecord,
 )
 
 
@@ -153,10 +155,16 @@ class KnowledgeGraphEngine:
         db.flush()
 
     @staticmethod
-    def query_knowledge_graph(db: Session, dataset_id: Optional[str] = None) -> Dict[str, Any]:
+    def query_knowledge_graph(db: Session, dataset_id: Optional[str] = None, project_ids: Optional[List[str]] = None) -> Dict[str, Any]:
         """Returns graph nodes and edges with precomputed layered coordinates for clean SVG display."""
         # Backfill any unsynced experiments cleanly
-        exps = db.query(ExperimentRecord).all()
+        exp_q = db.query(ExperimentRecord)
+        if project_ids:
+            exp_q = (
+                exp_q.join(HypothesisRecord, ExperimentRecord.hypothesis_id == HypothesisRecord.id)
+                .filter(HypothesisRecord.project_id.in_(project_ids))
+            )
+        exps = exp_q.all()
         synced_exps = {r[0] for r in db.query(GraphEdgeRecord.experiment_id).distinct().all() if r[0]}
         dirty = False
         for e in exps:
@@ -167,6 +175,13 @@ class KnowledgeGraphEngine:
             db.commit()
 
         edge_q = db.query(GraphEdgeRecord)
+        if project_ids:
+            # Only show edges from the user's experiments
+            user_exp_ids = [e.id for e in exps]
+            if user_exp_ids:
+                edge_q = edge_q.filter(GraphEdgeRecord.experiment_id.in_(user_exp_ids))
+            else:
+                edge_q = edge_q.filter(GraphEdgeRecord.experiment_id == "__none__")
         if dataset_id:
             edge_q = edge_q.filter(GraphEdgeRecord.dataset_key == dataset_id)
         edges = edge_q.order_by(GraphEdgeRecord.id.desc()).limit(120).all()

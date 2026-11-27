@@ -14,7 +14,7 @@ import json
 from contextlib import asynccontextmanager
 from typing import Dict, Any, List, Optional
 
-from fastapi import FastAPI, HTTPException, Depends, UploadFile, File
+from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -69,6 +69,26 @@ app.add_middleware(
 )
 
 orchestrator = ProofLoopOrchestrator()
+
+
+# ------------------------------------------------------------------
+# Publisher Session Helpers
+# ------------------------------------------------------------------
+
+def _get_publisher_project_id(request: Request) -> Optional[str]:
+    """Extracts publisher project id from request header for data isolation."""
+    return request.headers.get("x-publisher-project-id") or None
+
+
+def _get_user_project_ids(db: Session, project_id: Optional[str]) -> List[str]:
+    """Returns list of project ids owned by the same user who owns project_id."""
+    if not project_id:
+        return []
+    proj = db.query(ProjectRecord).filter(ProjectRecord.id == project_id).first()
+    if not proj or not proj.owner_id:
+        return [project_id]
+    user_projects = db.query(ProjectRecord.id).filter(ProjectRecord.owner_id == proj.owner_id).all()
+    return [p[0] for p in user_projects]
 
 
 # ------------------------------------------------------------------
@@ -214,9 +234,22 @@ def publisher_login(req: PublisherLoginRequest, db: Session = Depends(get_db)) -
 
 
 @app.get("/api/v1/dashboard")
-def get_dashboard(db: Session = Depends(get_db)) -> Dict[str, Any]:
-    projects = db.query(ProjectRecord).all()
-    experiments = db.query(ExperimentRecord).order_by(ExperimentRecord.created_at.desc()).all()
+def get_dashboard(request: Request, db: Session = Depends(get_db)) -> Dict[str, Any]:
+    pub_project = _get_publisher_project_id(request)
+    project_ids = _get_user_project_ids(db, pub_project) if pub_project else []
+
+    if project_ids:
+        projects = db.query(ProjectRecord).filter(ProjectRecord.id.in_(project_ids)).all()
+        experiments = (
+            db.query(ExperimentRecord)
+            .join(HypothesisRecord, ExperimentRecord.hypothesis_id == HypothesisRecord.id)
+            .filter(HypothesisRecord.project_id.in_(project_ids))
+            .order_by(ExperimentRecord.created_at.desc())
+            .all()
+        )
+    else:
+        projects = db.query(ProjectRecord).all()
+        experiments = db.query(ExperimentRecord).order_by(ExperimentRecord.created_at.desc()).all()
 
     total_exp = len(experiments)
     supported = sum(1 for e in experiments if e.verdict == "SUPPORTED")
@@ -255,8 +288,13 @@ def get_dashboard(db: Session = Depends(get_db)) -> Dict[str, Any]:
 # ------------------------------------------------------------------
 
 @app.get("/api/v1/projects")
-def list_projects(db: Session = Depends(get_db)):
-    projects = db.query(ProjectRecord).all()
+def list_projects(request: Request, db: Session = Depends(get_db)):
+    pub_project = _get_publisher_project_id(request)
+    project_ids = _get_user_project_ids(db, pub_project) if pub_project else []
+    if project_ids:
+        projects = db.query(ProjectRecord).filter(ProjectRecord.id.in_(project_ids)).all()
+    else:
+        projects = db.query(ProjectRecord).all()
     return [
         {
             "id": p.id,
@@ -391,8 +429,19 @@ def run_experiment(req: ExperimentRunRequest, db: Session = Depends(get_db)) -> 
 
 
 @app.get("/api/v1/experiments")
-def list_experiments(db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
-    experiments = db.query(ExperimentRecord).order_by(ExperimentRecord.created_at.desc()).all()
+def list_experiments(request: Request, db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
+    pub_project = _get_publisher_project_id(request)
+    project_ids = _get_user_project_ids(db, pub_project) if pub_project else []
+    if project_ids:
+        experiments = (
+            db.query(ExperimentRecord)
+            .join(HypothesisRecord, ExperimentRecord.hypothesis_id == HypothesisRecord.id)
+            .filter(HypothesisRecord.project_id.in_(project_ids))
+            .order_by(ExperimentRecord.created_at.desc())
+            .all()
+        )
+    else:
+        experiments = db.query(ExperimentRecord).order_by(ExperimentRecord.created_at.desc()).all()
     return [serialize_experiment_detail(e) for e in experiments]
 
 
@@ -419,23 +468,37 @@ def delete_experiment(experiment_id: str, db: Session = Depends(get_db)):
 # ------------------------------------------------------------------
 
 @app.post("/api/v1/adaptive/recommend")
-def recommend_next_experiment(req: AdaptiveRecommendRequest, db: Session = Depends(get_db)) -> Dict[str, Any]:
+def recommend_next_experiment(req: AdaptiveRecommendRequest, request: Request, db: Session = Depends(get_db)) -> Dict[str, Any]:
+    pub_project = _get_publisher_project_id(request)
+    project_ids = _get_user_project_ids(db, pub_project) if pub_project else []
     return ResearchMemoryEngine.recommend_next_experiment(
         db=db,
         dataset_id=req.dataset_id,
         preferred_metric=req.preferred_metric,
+        project_ids=project_ids or None,
     )
 
 
 @app.get("/api/v1/memory/{dataset_id}")
-def get_research_memory(dataset_id: str, db: Session = Depends(get_db)) -> Dict[str, Any]:
-    rows = (
-        db.query(ResearchMemoryRecord)
-        .filter(ResearchMemoryRecord.dataset_key == dataset_id)
-        .order_by(ResearchMemoryRecord.created_at.desc())
-        .limit(20)
-        .all()
-    )
+def get_research_memory(dataset_id: str, request: Request, db: Session = Depends(get_db)) -> Dict[str, Any]:
+    pub_project = _get_publisher_project_id(request)
+    project_ids = _get_user_project_ids(db, pub_project) if pub_project else []
+
+    base_q = db.query(ResearchMemoryRecord).filter(ResearchMemoryRecord.dataset_key == dataset_id)
+    if project_ids:
+        # Filter memory records to only those from the user's experiments
+        user_exp_ids = [
+            eid[0] for eid in
+            db.query(ExperimentRecord.id)
+            .join(HypothesisRecord, ExperimentRecord.hypothesis_id == HypothesisRecord.id)
+            .filter(HypothesisRecord.project_id.in_(project_ids))
+            .all()
+        ]
+        if user_exp_ids:
+            base_q = base_q.filter(ResearchMemoryRecord.experiment_id.in_(user_exp_ids))
+        else:
+            base_q = base_q.filter(ResearchMemoryRecord.experiment_id == "__none__")
+    rows = base_q.order_by(ResearchMemoryRecord.created_at.desc()).limit(20).all()
     return {
         "dataset_id": dataset_id,
         "count": len(rows),
@@ -459,8 +522,10 @@ def get_research_memory(dataset_id: str, db: Session = Depends(get_db)) -> Dict[
 
 
 @app.get("/api/v1/knowledge-graph")
-def get_knowledge_graph(dataset_id: Optional[str] = None, db: Session = Depends(get_db)) -> Dict[str, Any]:
-    return KnowledgeGraphEngine.query_knowledge_graph(db=db, dataset_id=dataset_id)
+def get_knowledge_graph(dataset_id: Optional[str] = None, request: Request = None, db: Session = Depends(get_db)) -> Dict[str, Any]:
+    pub_project = _get_publisher_project_id(request) if request else None
+    project_ids = _get_user_project_ids(db, pub_project) if pub_project else []
+    return KnowledgeGraphEngine.query_knowledge_graph(db=db, dataset_id=dataset_id, project_ids=project_ids or None)
 
 
 @app.post("/api/v1/experiments/{experiment_id}/replay")
