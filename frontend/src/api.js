@@ -1,16 +1,43 @@
 const API_BASE = '/api/v1';
+const STORAGE_PUB_KEY = 'proofloop_publisher_session';
 
-let _publisherProjectId = null;
+function readStoredSession() {
+  try {
+    const raw = localStorage.getItem(STORAGE_PUB_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+let _publisherProjectId = readStoredSession()?.default_project_id || null;
+let _publisherUserId = readStoredSession()?.user_id || null;
 
 export function setPublisherProjectId(projectId) {
   _publisherProjectId = projectId || null;
 }
 
-async function request(path, options = {}) {
-  const headers = { ...(options.headers || {}) };
-  if (_publisherProjectId) {
-    headers['x-publisher-project-id'] = _publisherProjectId;
+export function setPublisherSession(session) {
+  _publisherProjectId = session?.default_project_id || null;
+  _publisherUserId = session?.user_id || null;
+}
+
+function buildAuthHeaders(extra = {}) {
+  const headers = { ...extra };
+  const stored = !_publisherProjectId || !_publisherUserId ? readStoredSession() : null;
+  const projId = _publisherProjectId || stored?.default_project_id || null;
+  const userId = _publisherUserId || stored?.user_id || null;
+  if (projId) {
+    headers['x-publisher-project-id'] = String(projId);
   }
+  if (userId) {
+    headers['x-publisher-user-id'] = String(userId);
+  }
+  return headers;
+}
+
+async function request(path, options = {}) {
+  const headers = buildAuthHeaders(options.headers || {});
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
@@ -27,6 +54,13 @@ async function request(path, options = {}) {
 
 export const api = {
   getHealth: () => request('/health'),
+  getAuthConfig: () => request('/auth/config'),
+  googleLogin: (payload) =>
+    request('/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
   publisherLogin: (payload) =>
     request('/auth/publisher/login', {
       method: 'POST',
@@ -54,6 +88,7 @@ export const api = {
     form.append('file', file);
     const res = await fetch(`${API_BASE}/datasets/upload`, {
       method: 'POST',
+      headers: buildAuthHeaders(),
       body: form,
     });
     if (!res.ok) {

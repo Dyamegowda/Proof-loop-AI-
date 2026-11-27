@@ -417,3 +417,98 @@ def test_upgraded_causal_subtle_leakage_and_human_intervention():
         assert resumed["iteration"] == 2
         assert len(resumed["evidence"]["iterations_history"]) == 2
         assert client.delete(f"/api/v1/experiments/{exp_id}").status_code == 200
+
+
+def test_google_login_and_multi_account_isolation():
+    """Ensures separate Google accounts have isolated dashboards, experiments, graphs, and uploaded CSV datasets."""
+    import shutil
+    from backend.server import app
+    from proofloop.core.dataset import DatasetManager
+
+    with TestClient(app) as client:
+        r_cfg = client.get("/api/v1/auth/config")
+        assert r_cfg.status_code == 200
+        assert "google_client_id" in r_cfg.json()
+
+        r_alice = client.post("/api/v1/auth/google", json={
+            "email": "alice.isolation.test@gmail.com",
+            "full_name": "Alice Researcher",
+        })
+        assert r_alice.status_code == 200
+        alice = r_alice.json()
+        assert alice["auth_provider"] == "google"
+        headers_alice = {
+            "x-publisher-user-id": str(alice["user_id"]),
+            "x-publisher-project-id": alice["default_project_id"],
+        }
+
+        r_bob = client.post("/api/v1/auth/google", json={
+            "email": "bob.isolation.test@gmail.com",
+            "full_name": "Bob Reviewer",
+        })
+        assert r_bob.status_code == 200
+        bob = r_bob.json()
+        assert bob["user_id"] != alice["user_id"]
+        assert bob["default_project_id"] != alice["default_project_id"]
+        headers_bob = {
+            "x-publisher-user-id": str(bob["user_id"]),
+            "x-publisher-project-id": bob["default_project_id"],
+        }
+
+        # Alice uploads a private CSV
+        csv_lines = ["f1,f2,target\n"] + [
+            f"{i * 0.1},{i % 5},{i % 2}\n" for i in range(40)
+        ]
+        r_up = client.post(
+            "/api/v1/datasets/upload",
+            files={"file": ("alice_private_test.csv", "".join(csv_lines).encode("utf-8"), "text/csv")},
+            headers=headers_alice,
+        )
+        assert r_up.status_code == 200
+        alice_ds_id = r_up.json()["dataset_id"]
+        assert alice_ds_id.startswith(f"csv:u{alice['user_id']}:")
+
+        # Alice sees her CSV, Bob does NOT
+        ds_alice = [d["id"] for d in client.get("/api/v1/datasets", headers=headers_alice).json()["datasets"]]
+        ds_bob = [d["id"] for d in client.get("/api/v1/datasets", headers=headers_bob).json()["datasets"]]
+        assert alice_ds_id in ds_alice
+        assert alice_ds_id not in ds_bob
+        assert "diabetes_clinical" in ds_alice
+        assert "diabetes_clinical" in ds_bob
+
+        # Bob cannot inspect Alice's private CSV
+        r_bob_inspect = client.get(f"/api/v1/datasets/{alice_ds_id}/inspect", headers=headers_bob)
+        assert r_bob_inspect.status_code == 404
+
+        # Alice runs an experiment
+        r_exp = client.post(
+            "/api/v1/experiments/run",
+            json={
+                "statement": "Random Forest beats Logistic Regression on Alice private CSV",
+                "baseline_model": "logistic_regression",
+                "challenger_model": "random_forest",
+                "dataset_name": alice_ds_id,
+                "target_metric": "accuracy",
+                "project_id": alice["default_project_id"],
+            },
+            headers=headers_alice,
+        )
+        assert r_exp.status_code == 200
+        alice_exp_id = r_exp.json()["experiment_id"]
+
+        # Alice sees 1 experiment; Bob sees 0
+        dash_alice = client.get("/api/v1/dashboard", headers=headers_alice).json()
+        dash_bob = client.get("/api/v1/dashboard", headers=headers_bob).json()
+        assert any(e["experiment_id"] == alice_exp_id for e in dash_alice["recent_experiments"])
+        assert all(e["experiment_id"] != alice_exp_id for e in dash_bob["recent_experiments"])
+
+        # Bob cannot read Alice's experiment directly or see it in Knowledge Graph
+        assert client.get(f"/api/v1/experiments/{alice_exp_id}", headers=headers_bob).status_code == 404
+        kg_bob = client.get(f"/api/v1/knowledge-graph?dataset_id={alice_ds_id}", headers=headers_bob).json()
+        assert kg_bob["stats"]["edge_count"] == 0
+
+        # Cleanup
+        assert client.delete(f"/api/v1/experiments/{alice_exp_id}", headers=headers_alice).status_code == 200
+        alice_dir = DatasetManager.get_user_csv_dir(alice["user_id"])
+        if os.path.exists(alice_dir):
+            shutil.rmtree(alice_dir, ignore_errors=True)

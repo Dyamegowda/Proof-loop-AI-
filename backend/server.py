@@ -80,8 +80,35 @@ def _get_publisher_project_id(request: Request) -> Optional[str]:
     return request.headers.get("x-publisher-project-id") or None
 
 
-def _get_user_project_ids(db: Session, project_id: Optional[str]) -> List[str]:
-    """Returns list of project ids owned by the same user who owns project_id."""
+def _get_publisher_user_id(request: Request, db: Optional[Session] = None) -> Optional[int]:
+    """Extracts publisher user_id from header or infers from project owner_id."""
+    raw = request.headers.get("x-publisher-user-id")
+    if raw:
+        try:
+            uid = int(raw)
+            if uid > 0:
+                return uid
+        except ValueError:
+            pass
+    pub_proj = _get_publisher_project_id(request)
+    if pub_proj and db is not None:
+        proj = db.query(ProjectRecord).filter(ProjectRecord.id == pub_proj).first()
+        if proj and proj.owner_id:
+            return int(proj.owner_id)
+    return None
+
+
+def _get_user_project_ids(
+    db: Session,
+    project_id: Optional[str],
+    user_id: Optional[int] = None,
+) -> List[str]:
+    """Returns list of project ids owned by the authenticated publisher."""
+    if user_id is not None:
+        user_projects = db.query(ProjectRecord.id).filter(ProjectRecord.owner_id == user_id).all()
+        ids = [p[0] for p in user_projects]
+        if ids:
+            return ids
     if not project_id:
         return []
     proj = db.query(ProjectRecord).filter(ProjectRecord.id == project_id).first()
@@ -89,6 +116,93 @@ def _get_user_project_ids(db: Session, project_id: Optional[str]) -> List[str]:
         return [project_id]
     user_projects = db.query(ProjectRecord.id).filter(ProjectRecord.owner_id == proj.owner_id).all()
     return [p[0] for p in user_projects]
+
+
+def _provision_publisher_session(
+    db: Session,
+    email: str,
+    full_name: str,
+    organization: str = "Google Workspace",
+    auth_provider: str = "google",
+    avatar_url: str = "",
+) -> Dict[str, Any]:
+    """Finds or creates a UserRecord and dedicated ProjectRecord for an authenticated email."""
+    import hashlib
+
+    email_norm = email.strip().lower()
+    if "@" not in email_norm:
+        raise HTTPException(status_code=400, detail="Please provide a valid email address.")
+
+    clean_name = (full_name or email_norm.split("@")[0]).strip()
+    org_name = (organization or "Google Account").strip()
+    role_str = f"Google · {org_name}" if auth_provider == "google" else f"Publisher · {org_name}"
+
+    user = db.query(UserRecord).filter(UserRecord.email == email_norm).first()
+    if not user:
+        base_uname = "".join(ch for ch in email_norm.split("@")[0] if ch.isalnum() or ch in ("_", "-"))[:40] or "publisher"
+        uname = base_uname
+        if db.query(UserRecord).filter(UserRecord.username == uname).first():
+            uname = f"{base_uname}_{os.urandom(2).hex()}"
+        user = UserRecord(
+            username=uname,
+            full_name=clean_name,
+            email=email_norm,
+            role=role_str[:64],
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    else:
+        user.full_name = clean_name
+        user.role = role_str[:64]
+        db.commit()
+        db.refresh(user)
+
+    proj = db.query(ProjectRecord).filter(ProjectRecord.owner_id == user.id).first()
+    if not proj:
+        proj_id = f"PUB-{hashlib.sha1(email_norm.encode('utf-8')).hexdigest()[:6].upper()}"
+        existing = db.query(ProjectRecord).filter(ProjectRecord.id == proj_id).first()
+        if existing:
+            if not existing.owner_id:
+                existing.owner_id = user.id
+                db.commit()
+            proj = existing
+        else:
+            proj = ProjectRecord(
+                id=proj_id,
+                name=f"{clean_name} Workspace",
+                description=f"Isolated research workspace owned by {clean_name} ({email_norm}).",
+                owner_id=user.id,
+            )
+            db.add(proj)
+            db.commit()
+            db.refresh(proj)
+
+    token = hashlib.sha256(f"{user.id}:{email_norm}:{user.role}".encode("utf-8")).hexdigest()[:24]
+    return {
+        "user_id": user.id,
+        "username": user.username,
+        "full_name": user.full_name,
+        "email": user.email,
+        "organization": org_name,
+        "role": user.role,
+        "avatar_url": avatar_url,
+        "auth_provider": auth_provider,
+        "default_project_id": proj.id,
+        "session_token": token,
+    }
+
+
+def _assert_experiment_access(db: Session, request: Request, exp: ExperimentRecord) -> None:
+    """Ensures an authenticated user can only access or modify experiments in their own projects."""
+    user_id = _get_publisher_user_id(request, db)
+    pub_project = _get_publisher_project_id(request)
+    if not user_id and not pub_project:
+        return
+    project_ids = _get_user_project_ids(db, pub_project, user_id=user_id)
+    exp_proj = exp.hypothesis.project_id if exp.hypothesis else None
+    if project_ids and exp_proj not in project_ids:
+        raise HTTPException(status_code=404, detail="Experiment not found")
 
 
 # ------------------------------------------------------------------
@@ -105,6 +219,14 @@ class PublisherLoginRequest(BaseModel):
     email: str = Field(..., min_length=4)
     organization: str = "Independent Editorial Board"
     access_code: str = ""
+
+
+class GoogleLoginRequest(BaseModel):
+    credential: Optional[str] = None
+    email: Optional[str] = None
+    full_name: Optional[str] = None
+    avatar_url: Optional[str] = ""
+    client_id: Optional[str] = None
 
 
 class ParseHypothesisRequest(BaseModel):
@@ -173,70 +295,89 @@ def health():
     }
 
 
+@app.get("/api/v1/auth/config")
+def get_auth_config() -> Dict[str, Any]:
+    """Returns Google OAuth client configuration if set in the environment."""
+    return {
+        "google_client_id": os.environ.get("GOOGLE_CLIENT_ID", "").strip(),
+    }
+
+
+@app.post("/api/v1/auth/google")
+def google_login(req: GoogleLoginRequest, db: Session = Depends(get_db)) -> Dict[str, Any]:
+    """Authenticates via Google Identity Services JWT credential or Google email profile."""
+    configured_cid = (os.environ.get("GOOGLE_CLIENT_ID") or req.client_id or "").strip()
+
+    if req.credential:
+        import httpx
+        try:
+            resp = httpx.get(
+                "https://oauth2.googleapis.com/tokeninfo",
+                params={"id_token": req.credential},
+                timeout=10.0,
+            )
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"Failed to contact Google verification service: {e}")
+
+        if resp.status_code != 200:
+            raise HTTPException(status_code=401, detail="Invalid or expired Google Sign-In token.")
+
+        claims = resp.json()
+        if configured_cid and claims.get("aud") != configured_cid:
+            raise HTTPException(status_code=401, detail="Google token audience mismatch.")
+        if str(claims.get("email_verified", "false")).lower() != "true":
+            raise HTTPException(status_code=401, detail="Google account email is not verified.")
+
+        email = str(claims.get("email") or "").strip().lower()
+        full_name = str(claims.get("name") or claims.get("given_name") or email.split("@")[0]).strip()
+        avatar_url = str(claims.get("picture") or "").strip()
+        hd = str(claims.get("hd") or "").strip()
+        return _provision_publisher_session(
+            db=db,
+            email=email,
+            full_name=full_name,
+            organization=hd or "Google Account",
+            auth_provider="google",
+            avatar_url=avatar_url,
+        )
+
+    # Local Google account login when no server GOOGLE_CLIENT_ID is enforced
+    if os.environ.get("GOOGLE_CLIENT_ID", "").strip():
+        raise HTTPException(status_code=401, detail="Google OAuth credential token is required.")
+
+    if not req.email or "@" not in req.email:
+        raise HTTPException(status_code=400, detail="Please enter a valid Google email address.")
+
+    email_norm = req.email.strip().lower()
+    domain = email_norm.split("@")[-1]
+    org = "Google Account" if domain in ("gmail.com", "googlemail.com") else domain
+    return _provision_publisher_session(
+        db=db,
+        email=email_norm,
+        full_name=(req.full_name or email_norm.split("@")[0]).strip(),
+        organization=org,
+        auth_provider="google",
+        avatar_url=req.avatar_url or "",
+    )
+
+
 @app.post("/api/v1/auth/publisher/login")
 def publisher_login(req: PublisherLoginRequest, db: Session = Depends(get_db)) -> Dict[str, Any]:
     """Authenticates or provisions a Publisher / Principal Investigator session in SQLAlchemy."""
-    import hashlib
-    email_norm = req.email.strip().lower()
-    if "@" not in email_norm:
-        raise HTTPException(status_code=400, detail="Please provide a valid publisher email address.")
-
-    user = db.query(UserRecord).filter(UserRecord.email == email_norm).first()
-    role_str = f"Publisher · {req.organization.strip() or 'Editorial Board'}"
-    if not user:
-        base_uname = "".join(ch for ch in email_norm.split("@")[0] if ch.isalnum() or ch in ("_", "-"))[:40] or "publisher"
-        uname = base_uname
-        if db.query(UserRecord).filter(UserRecord.username == uname).first():
-            uname = f"{base_uname}_{os.urandom(2).hex()}"
-        user = UserRecord(
-            username=uname,
-            full_name=req.full_name.strip(),
-            email=email_norm,
-            role=role_str[:64],
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-    else:
-        user.full_name = req.full_name.strip()
-        user.role = role_str[:64]
-        db.commit()
-        db.refresh(user)
-
-    proj = db.query(ProjectRecord).filter(ProjectRecord.owner_id == user.id).first()
-    if not proj:
-        proj_id = f"PUB-{hashlib.sha1(email_norm.encode('utf-8')).hexdigest()[:6].upper()}"
-        existing = db.query(ProjectRecord).filter(ProjectRecord.id == proj_id).first()
-        if existing:
-            proj = existing
-        else:
-            proj = ProjectRecord(
-                id=proj_id,
-                name=f"{req.organization.strip() or user.full_name} Verification Desk",
-                description=f"Publisher audit workspace owned by {user.full_name} ({email_norm}).",
-                owner_id=user.id,
-            )
-            db.add(proj)
-            db.commit()
-            db.refresh(proj)
-
-    token = hashlib.sha256(f"{user.id}:{email_norm}:{user.role}".encode("utf-8")).hexdigest()[:24]
-    return {
-        "user_id": user.id,
-        "username": user.username,
-        "full_name": user.full_name,
-        "email": user.email,
-        "organization": req.organization.strip() or "Editorial Board",
-        "role": user.role,
-        "default_project_id": proj.id,
-        "session_token": token,
-    }
+    return _provision_publisher_session(
+        db=db,
+        email=req.email,
+        full_name=req.full_name,
+        organization=req.organization.strip() or "Editorial Board",
+        auth_provider="publisher",
+    )
 
 
 @app.get("/api/v1/dashboard")
 def get_dashboard(request: Request, db: Session = Depends(get_db)) -> Dict[str, Any]:
+    user_id = _get_publisher_user_id(request, db)
     pub_project = _get_publisher_project_id(request)
-    project_ids = _get_user_project_ids(db, pub_project) if pub_project else []
+    project_ids = _get_user_project_ids(db, pub_project, user_id=user_id) if (pub_project or user_id) else []
 
     if project_ids:
         projects = db.query(ProjectRecord).filter(ProjectRecord.id.in_(project_ids)).all()
@@ -289,8 +430,9 @@ def get_dashboard(request: Request, db: Session = Depends(get_db)) -> Dict[str, 
 
 @app.get("/api/v1/projects")
 def list_projects(request: Request, db: Session = Depends(get_db)):
+    user_id = _get_publisher_user_id(request, db)
     pub_project = _get_publisher_project_id(request)
-    project_ids = _get_user_project_ids(db, pub_project) if pub_project else []
+    project_ids = _get_user_project_ids(db, pub_project, user_id=user_id) if (pub_project or user_id) else []
     if project_ids:
         projects = db.query(ProjectRecord).filter(ProjectRecord.id.in_(project_ids)).all()
     else:
@@ -307,9 +449,10 @@ def list_projects(request: Request, db: Session = Depends(get_db)):
 
 
 @app.post("/api/v1/projects")
-def create_project(req: ProjectCreate, db: Session = Depends(get_db)):
+def create_project(req: ProjectCreate, request: Request, db: Session = Depends(get_db)):
+    user_id = _get_publisher_user_id(request, db)
     proj_id = f"PROJ-{os.urandom(3).hex().upper()}"
-    proj = ProjectRecord(id=proj_id, name=req.name, description=req.description)
+    proj = ProjectRecord(id=proj_id, name=req.name, description=req.description, owner_id=user_id)
     db.add(proj)
     db.commit()
     db.refresh(proj)
@@ -321,23 +464,28 @@ def create_project(req: ProjectCreate, db: Session = Depends(get_db)):
 # ------------------------------------------------------------------
 
 @app.get("/api/v1/datasets")
-def list_datasets():
-    return {"datasets": DatasetManager.list_available_datasets()}
+def list_datasets(request: Request, db: Session = Depends(get_db)):
+    user_id = _get_publisher_user_id(request, db)
+    return {"datasets": DatasetManager.list_available_datasets(user_id=user_id)}
 
 
 @app.get("/api/v1/datasets/{dataset_id}/inspect")
 def inspect_dataset(
     dataset_id: str,
+    request: Request,
     leakage: bool = False,
     noise_level: float = 0.0,
-    imbalance_ratio: Optional[float] = None
+    imbalance_ratio: Optional[float] = None,
+    db: Session = Depends(get_db),
 ):
+    user_id = _get_publisher_user_id(request, db)
     try:
         return DatasetManager.inspect_dataset(
             dataset_id,
             leakage=leakage,
             noise_level=noise_level,
-            imbalance_ratio=imbalance_ratio
+            imbalance_ratio=imbalance_ratio,
+            user_id=user_id,
         )
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
@@ -346,20 +494,29 @@ def inspect_dataset(
 
 
 @app.post("/api/v1/datasets/upload")
-async def upload_csv_dataset(file: UploadFile = File(...)):
+async def upload_csv_dataset(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)):
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only .csv files are supported.")
-    os.makedirs(CUSTOM_DATASETS_DIR, exist_ok=True)
+    user_id = _get_publisher_user_id(request, db)
     safe_name = os.path.basename(file.filename).replace(" ", "_")
-    dest_path = os.path.join(CUSTOM_DATASETS_DIR, safe_name)
+    if user_id is not None:
+        target_dir = DatasetManager.get_user_csv_dir(user_id)
+        dataset_id = f"csv:u{int(user_id)}:{safe_name}"
+    else:
+        target_dir = CUSTOM_DATASETS_DIR
+        dataset_id = f"csv:{safe_name}"
+
+    os.makedirs(target_dir, exist_ok=True)
+    dest_path = os.path.join(target_dir, safe_name)
     content = await file.read()
     with open(dest_path, "wb") as f:
         f.write(content)
     try:
-        info = DatasetManager.inspect_dataset(f"csv:{safe_name}")
-        return {"dataset_id": f"csv:{safe_name}", "filename": safe_name, "inspection": info}
+        info = DatasetManager.inspect_dataset(dataset_id, user_id=user_id)
+        return {"dataset_id": dataset_id, "filename": safe_name, "inspection": info}
     except Exception as e:
-        os.remove(dest_path)
+        if os.path.exists(dest_path):
+            os.remove(dest_path)
         raise HTTPException(status_code=400, detail=f"Invalid CSV dataset: {e}")
 
 
@@ -374,8 +531,20 @@ def parse_hypothesis(req: ParseHypothesisRequest):
 
 
 @app.post("/api/v1/experiments/run")
-def run_experiment(req: ExperimentRunRequest, db: Session = Depends(get_db)) -> Dict[str, Any]:
+def run_experiment(req: ExperimentRunRequest, request: Request, db: Session = Depends(get_db)) -> Dict[str, Any]:
     """Executes the full 7-agent ASVL pipeline, saves to DB, and returns full audit trail."""
+    user_id = _get_publisher_user_id(request, db)
+    pub_project = _get_publisher_project_id(request)
+    project_ids = _get_user_project_ids(db, pub_project, user_id=user_id) if (pub_project or user_id) else []
+
+    csv_owner = DatasetManager.parse_user_csv_owner(req.dataset_name)
+    if csv_owner is not None and user_id is not None and int(csv_owner) != int(user_id):
+        raise HTTPException(status_code=403, detail="Access denied: dataset belongs to another account.")
+
+    effective_project_id = req.project_id
+    if project_ids and effective_project_id not in project_ids:
+        effective_project_id = project_ids[0]
+
     try:
         task_enum = TaskType(req.task_type)
     except ValueError:
@@ -409,7 +578,7 @@ def run_experiment(req: ExperimentRunRequest, db: Session = Depends(get_db)) -> 
         exp_rec = persist_pipeline_result(
             db=db,
             pipeline_out=pipeline_out,
-            project_id=req.project_id,
+            project_id=effective_project_id,
             inject_leakage=req.inject_leakage,
             noise_level=req.noise_level,
             imbalance_ratio=req.imbalance_ratio,
@@ -430,8 +599,9 @@ def run_experiment(req: ExperimentRunRequest, db: Session = Depends(get_db)) -> 
 
 @app.get("/api/v1/experiments")
 def list_experiments(request: Request, db: Session = Depends(get_db)) -> List[Dict[str, Any]]:
+    user_id = _get_publisher_user_id(request, db)
     pub_project = _get_publisher_project_id(request)
-    project_ids = _get_user_project_ids(db, pub_project) if pub_project else []
+    project_ids = _get_user_project_ids(db, pub_project, user_id=user_id) if (pub_project or user_id) else []
     if project_ids:
         experiments = (
             db.query(ExperimentRecord)
@@ -446,18 +616,20 @@ def list_experiments(request: Request, db: Session = Depends(get_db)) -> List[Di
 
 
 @app.get("/api/v1/experiments/{experiment_id}")
-def get_experiment(experiment_id: str, db: Session = Depends(get_db)) -> Dict[str, Any]:
+def get_experiment(experiment_id: str, request: Request, db: Session = Depends(get_db)) -> Dict[str, Any]:
     exp = db.query(ExperimentRecord).filter(ExperimentRecord.id == experiment_id).first()
     if not exp:
         raise HTTPException(status_code=404, detail="Experiment not found")
+    _assert_experiment_access(db, request, exp)
     return serialize_experiment_detail(exp)
 
 
 @app.delete("/api/v1/experiments/{experiment_id}")
-def delete_experiment(experiment_id: str, db: Session = Depends(get_db)):
+def delete_experiment(experiment_id: str, request: Request, db: Session = Depends(get_db)):
     exp = db.query(ExperimentRecord).filter(ExperimentRecord.id == experiment_id).first()
     if not exp:
         raise HTTPException(status_code=404, detail="Experiment not found")
+    _assert_experiment_access(db, request, exp)
     delete_experiment_cascade(db, exp)
     return {"deleted": experiment_id}
 
@@ -469,8 +641,9 @@ def delete_experiment(experiment_id: str, db: Session = Depends(get_db)):
 
 @app.post("/api/v1/adaptive/recommend")
 def recommend_next_experiment(req: AdaptiveRecommendRequest, request: Request, db: Session = Depends(get_db)) -> Dict[str, Any]:
+    user_id = _get_publisher_user_id(request, db)
     pub_project = _get_publisher_project_id(request)
-    project_ids = _get_user_project_ids(db, pub_project) if pub_project else []
+    project_ids = _get_user_project_ids(db, pub_project, user_id=user_id) if (pub_project or user_id) else []
     return ResearchMemoryEngine.recommend_next_experiment(
         db=db,
         dataset_id=req.dataset_id,
@@ -481,8 +654,9 @@ def recommend_next_experiment(req: AdaptiveRecommendRequest, request: Request, d
 
 @app.get("/api/v1/memory/{dataset_id}")
 def get_research_memory(dataset_id: str, request: Request, db: Session = Depends(get_db)) -> Dict[str, Any]:
+    user_id = _get_publisher_user_id(request, db)
     pub_project = _get_publisher_project_id(request)
-    project_ids = _get_user_project_ids(db, pub_project) if pub_project else []
+    project_ids = _get_user_project_ids(db, pub_project, user_id=user_id) if (pub_project or user_id) else []
 
     base_q = db.query(ResearchMemoryRecord).filter(ResearchMemoryRecord.dataset_key == dataset_id)
     if project_ids:
@@ -523,16 +697,18 @@ def get_research_memory(dataset_id: str, request: Request, db: Session = Depends
 
 @app.get("/api/v1/knowledge-graph")
 def get_knowledge_graph(dataset_id: Optional[str] = None, request: Request = None, db: Session = Depends(get_db)) -> Dict[str, Any]:
+    user_id = _get_publisher_user_id(request, db) if request else None
     pub_project = _get_publisher_project_id(request) if request else None
-    project_ids = _get_user_project_ids(db, pub_project) if pub_project else []
+    project_ids = _get_user_project_ids(db, pub_project, user_id=user_id) if (pub_project or user_id) else []
     return KnowledgeGraphEngine.query_knowledge_graph(db=db, dataset_id=dataset_id, project_ids=project_ids or None)
 
 
 @app.post("/api/v1/experiments/{experiment_id}/replay")
-def replay_experiment_endpoint(experiment_id: str, db: Session = Depends(get_db)) -> Dict[str, Any]:
+def replay_experiment_endpoint(experiment_id: str, request: Request, db: Session = Depends(get_db)) -> Dict[str, Any]:
     exp = db.query(ExperimentRecord).filter(ExperimentRecord.id == experiment_id).first()
     if not exp:
         raise HTTPException(status_code=404, detail="Experiment not found")
+    _assert_experiment_access(db, request, exp)
     try:
         return ReproducibilityEngine.replay_experiment(exp, orchestrator=orchestrator)
     except ValueError as e:
@@ -545,11 +721,13 @@ def replay_experiment_endpoint(experiment_id: str, db: Session = Depends(get_db)
 def submit_human_decision(
     experiment_id: str,
     req: HumanDecisionRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
     exp = db.query(ExperimentRecord).filter(ExperimentRecord.id == experiment_id).first()
     if not exp:
         raise HTTPException(status_code=404, detail="Experiment not found")
+    _assert_experiment_access(db, request, exp)
     updated = record_human_decision(
         db=db,
         exp_rec=exp,
@@ -565,11 +743,13 @@ def submit_human_decision(
 def intervene_experiment(
     experiment_id: str,
     req: HumanInterventionRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
     exp = db.query(ExperimentRecord).filter(ExperimentRecord.id == experiment_id).first()
     if not exp or not exp.hypothesis:
         raise HTTPException(status_code=404, detail="Experiment not found")
+    _assert_experiment_access(db, request, exp)
 
     if req.action == "SKIP":
         updated = record_human_decision(
@@ -636,26 +816,29 @@ def intervene_experiment(
 
 
 @app.get("/api/v1/reports/{experiment_id}/markdown", response_class=PlainTextResponse)
-def export_markdown_report(experiment_id: str, db: Session = Depends(get_db)):
+def export_markdown_report(experiment_id: str, request: Request, db: Session = Depends(get_db)):
     exp = db.query(ExperimentRecord).filter(ExperimentRecord.id == experiment_id).first()
     if not exp or not exp.report:
         raise HTTPException(status_code=404, detail="Report not found")
+    _assert_experiment_access(db, request, exp)
     return exp.report.markdown_content
 
 
 @app.get("/api/v1/reports/{experiment_id}/latex", response_class=PlainTextResponse)
-def export_latex_report(experiment_id: str, db: Session = Depends(get_db)):
+def export_latex_report(experiment_id: str, request: Request, db: Session = Depends(get_db)):
     exp = db.query(ExperimentRecord).filter(ExperimentRecord.id == experiment_id).first()
     if not exp or not exp.report:
         raise HTTPException(status_code=404, detail="Report not found")
+    _assert_experiment_access(db, request, exp)
     return exp.report.latex_content or ""
 
 
 @app.get("/api/v1/reports/{experiment_id}/html", response_class=HTMLResponse)
-def export_html_report(experiment_id: str, db: Session = Depends(get_db)):
+def export_html_report(experiment_id: str, request: Request, db: Session = Depends(get_db)):
     exp = db.query(ExperimentRecord).filter(ExperimentRecord.id == experiment_id).first()
     if not exp or not exp.report:
         raise HTTPException(status_code=404, detail="Report not found")
+    _assert_experiment_access(db, request, exp)
     return exp.report.html_content or ""
 
 
@@ -669,8 +852,8 @@ def execute_benchmark(req: BenchmarkRequest) -> Dict[str, Any]:
 
 
 @app.post("/api/v1/verify")
-def verify_hypothesis_compat(req: ExperimentRunRequest, db: Session = Depends(get_db)) -> Dict[str, Any]:
-    return run_experiment(req, db=db)
+def verify_hypothesis_compat(req: ExperimentRunRequest, request: Request, db: Session = Depends(get_db)) -> Dict[str, Any]:
+    return run_experiment(req, request=request, db=db)
 
 
 @app.get("/api/v1/runs")

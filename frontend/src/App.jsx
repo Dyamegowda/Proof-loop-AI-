@@ -28,7 +28,7 @@ import {
   UserCheck,
   XCircle,
 } from 'lucide-react';
-import { api, setPublisherProjectId } from './api';
+import { api, setPublisherSession } from './api';
 import {
   BootstrapCIChart,
   CalibrationCurveChart,
@@ -99,7 +99,7 @@ export default function App() {
       const saved = localStorage.getItem(STORAGE_PUB_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        setPublisherProjectId(parsed.default_project_id || null);
+        setPublisherSession(parsed);
         return parsed;
       }
       return null;
@@ -184,11 +184,19 @@ export default function App() {
       setDatasets(dsList);
 
       const exps = dash.recent_experiments || [];
-      const matching = exps.filter((e) => e.dataset?.key === preferredDatasetId);
+      const validIds = new Set(dsList.map((d) => d.id));
+      let nextDsId = preferredDatasetId;
+      if (dsList.length > 0 && !validIds.has(nextDsId)) {
+        nextDsId = dsList[0].id;
+        setActiveDatasetId(nextDsId);
+      }
+      const matching = exps.filter((e) => e.dataset?.key === nextDsId);
       if (matching.length > 0) {
         setSelectedExp(matching[0]);
-      } else if (exps.length > 0 && !selectedExp) {
+      } else if (exps.length > 0) {
         setSelectedExp(exps[0]);
+      } else {
+        setSelectedExp(null);
       }
     } catch (err) {
       setError(err.message);
@@ -316,13 +324,16 @@ export default function App() {
     } catch {
       // ignore storage quota issue
     }
-    setPublisherProjectId(session.default_project_id || null);
+    setPublisherSession(session);
+    setDashboard(null);
+    setSelectedExp(null);
+    setActivePage('dashboard');
     setPublisher(session);
     setForm((prev) => ({
       ...prev,
       project_id: session.default_project_id || prev.project_id,
     }));
-    setNotice(`Signed in as ${session.full_name} (${session.organization}).`);
+    setNotice(`Signed in with Google as ${session.full_name} (${session.email}).`);
   };
 
   const handleLogout = () => {
@@ -331,11 +342,12 @@ export default function App() {
     } catch {
       // ignore
     }
-    setPublisherProjectId(null);
+    setPublisherSession(null);
     setPublisher(null);
     setDashboard(null);
     setDatasets([]);
     setSelectedExp(null);
+    setActiveDatasetId('diabetes_clinical');
     setDatasetInfo(null);
     setRecommendation(null);
     setKnowledgeGraph(null);
@@ -819,8 +831,16 @@ export default function App() {
               className="avatar-chip"
               title={`${publisher.full_name} (${publisher.email})`}
             >
-              <span className="dot" style={{ background: 'var(--emerald-bright)', marginRight: 2 }} />
-              {publisher.full_name.split(' ')[0]} · Dataset: {activeDatasetId}
+              {publisher.avatar_url ? (
+                <img
+                  src={publisher.avatar_url}
+                  alt=""
+                  style={{ width: 18, height: 18, borderRadius: '50%', objectFit: 'cover', marginRight: 4 }}
+                />
+              ) : (
+                <span className="dot" style={{ background: 'var(--emerald-bright)', marginRight: 2 }} />
+              )}
+              {publisher.full_name.split(' ')[0]} ({publisher.email})
             </div>
             <button
               className="icon-btn"

@@ -172,8 +172,8 @@ class DatasetManager:
         return {col_name: codes}
 
     @staticmethod
-    def list_available_datasets() -> List[Dict[str, Any]]:
-        """Lists built-in benchmarks and any custom CSV datasets placed in `datasets/`."""
+    def list_available_datasets(user_id: Optional[int] = None) -> List[Dict[str, Any]]:
+        """Lists built-in benchmarks, shared CSVs in `datasets/`, and private CSVs for `user_id`."""
         builtin = [
             {
                 "id": "breast_cancer",
@@ -235,25 +235,23 @@ class DatasetManager:
             for fname in sorted(os.listdir(CUSTOM_DATASETS_DIR)):
                 if fname.lower().endswith(".csv"):
                     fpath = os.path.join(CUSTOM_DATASETS_DIR, fname)
-                    try:
-                        df = DatasetManager._read_csv_resilient(fpath, nrows=80)
-                        with open(fpath, encoding="latin-1", errors="ignore") as f:
-                            row_count = sum(1 for _ in f) - 1
-                        df_clean, target_col = DatasetManager._clean_and_select_target(df)
-                        is_reg = bool(
-                            pd.api.types.is_float_dtype(df_clean[target_col]) and df_clean[target_col].nunique() > 15
-                        )
-                        builtin.append({
-                            "id": f"csv:{fname}",
-                            "name": fname.replace(".csv", "").replace("_", " ").title(),
-                            "source": "custom_csv",
-                            "task": "regression" if is_reg else "classification",
-                            "features": max(1, df_clean.shape[1] - 1),
-                            "samples": max(0, row_count),
-                            "description": f"User-uploaded CSV dataset ({fname}, target: {target_col})"
-                        })
-                    except Exception:
-                        continue
+                    if os.path.isfile(fpath):
+                        entry = DatasetManager._summarize_csv_entry(fpath, f"csv:{fname}", fname, "custom_csv")
+                        if entry:
+                            builtin.append(entry)
+
+        if user_id is not None:
+            user_dir = DatasetManager.get_user_csv_dir(user_id)
+            if os.path.exists(user_dir):
+                for fname in sorted(os.listdir(user_dir)):
+                    if fname.lower().endswith(".csv"):
+                        fpath = os.path.join(user_dir, fname)
+                        if os.path.isfile(fpath):
+                            entry = DatasetManager._summarize_csv_entry(
+                                fpath, f"csv:u{int(user_id)}:{fname}", fname, "user_csv"
+                            )
+                            if entry:
+                                builtin.append(entry)
         return builtin
 
     @staticmethod
@@ -266,7 +264,8 @@ class DatasetManager:
         temporal_leakage: bool = False,
         random_state: int = 42,
         drop_columns: Optional[List[str]] = None,
-        deduplicate: bool = False
+        deduplicate: bool = False,
+        user_id: Optional[int] = None,
     ) -> Tuple[pd.DataFrame, pd.Series, Dict[str, Any]]:
         """
         Loads a dataset by name across Classification, Regression, or Time-Series tasks,
@@ -276,8 +275,20 @@ class DatasetManager:
         groups: Optional[List[int]] = None
 
         if name_lower.startswith("csv:") or name_lower.endswith(".csv"):
-            fname = name[4:] if name_lower.startswith("csv:") else name
-            fpath = os.path.join(CUSTOM_DATASETS_DIR, fname)
+            owner_id = DatasetManager.parse_user_csv_owner(name.strip())
+            if owner_id is not None:
+                if user_id is not None and int(owner_id) != int(user_id):
+                    raise ValueError(f"Access denied: dataset '{name}' belongs to another account.")
+                fname = os.path.basename(name.strip().split(":", 2)[2])
+                fpath = os.path.join(DatasetManager.get_user_csv_dir(owner_id), fname)
+            else:
+                fname = os.path.basename(name[4:] if name_lower.startswith("csv:") else name)
+                user_fpath = (
+                    os.path.join(DatasetManager.get_user_csv_dir(user_id), fname)
+                    if user_id is not None
+                    else ""
+                )
+                fpath = user_fpath if (user_fpath and os.path.exists(user_fpath)) else os.path.join(CUSTOM_DATASETS_DIR, fname)
             if not os.path.exists(fpath):
                 raise ValueError(f"Custom CSV dataset not found at '{fpath}'")
             df = DatasetManager._read_csv_resilient(fpath)
@@ -581,9 +592,21 @@ class DatasetManager:
         return X, y, metadata
 
     @staticmethod
-    def inspect_dataset(name: str, leakage: bool = False, noise_level: float = 0.0, imbalance_ratio: Optional[float] = None) -> Dict[str, Any]:
+    def inspect_dataset(
+        name: str,
+        leakage: bool = False,
+        noise_level: float = 0.0,
+        imbalance_ratio: Optional[float] = None,
+        user_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
         """Produces diagnostic statistics for the Dataset Laboratory UI."""
-        X, y, meta = DatasetManager.load_dataset(name, leakage=leakage, noise_level=noise_level, imbalance_ratio=imbalance_ratio)
+        X, y, meta = DatasetManager.load_dataset(
+            name,
+            leakage=leakage,
+            noise_level=noise_level,
+            imbalance_ratio=imbalance_ratio,
+            user_id=user_id,
+        )
         if meta["task"] not in ("regression", "time_series"):
             class_counts = {str(k): int(v) for k, v in y.value_counts().sort_index().items()}
         else:
