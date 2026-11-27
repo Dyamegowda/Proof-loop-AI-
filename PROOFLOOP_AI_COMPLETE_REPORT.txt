@@ -1,0 +1,678 @@
+================================================================================
+                        PROOFLOOP AI — COMPLETE PROJECT REPORT
+  Autonomous Hypothesis Testing, Falsification & Evidence Verification Platform
+================================================================================
+
+Project Workspace : C:\Users\user06\OneDrive\Desktop\Dyams\proof AI by anti
+Report File       : documentation\PROOFLOOP_AI_COMPLETE_REPORT.txt
+Generated Date    : 2026-11-25
+Platform Version  : 1.1.0 (Unified Merged Edition: Category A/B + Ledger + Bayes GP + CLI)
+
+--------------------------------------------------------------------------------
+TABLE OF CONTENTS
+--------------------------------------------------------------------------------
+  1. Executive Overview & Core Philosophy
+  2. Problem Statement, Research Gap & Academic Foundations
+  3. Signature Innovation: 13-Vector Adversarial Self-Verification Loop (ASVL)
+  4. Mathematical & Statistical Foundations
+  5. Multi-Agent Architecture (7 Coordinated Research Agents)
+  6. Languages, Technologies, Frameworks & Exact Package Versions
+  7. Complete File-by-File Project Structure
+  8. End-to-End Execution Workflow (Step-by-Step)
+  9. Database Architecture (10-Table SQLAlchemy ORM + Auto-Migration)
+ 10. FastAPI REST API Endpoints
+ 11. React Frontend Dashboard & SVG Charting Engine
+ 12. Chronological Log of Everything Built, Fixed, Optimized & Verified Together
+ 13. Observed Verification, Test & Benchmark Results
+ 14. Launch, Usage & Docker Deployment Guide
+
+================================================================================
+1. EXECUTIVE OVERVIEW & CORE PHILOSOPHY
+================================================================================
+
+PROOFLOOP AI is a 100% software-based, full-stack Machine Learning and Data
+Science research verification platform designed for research publications,
+national hackathons, technical interviews, and product commercialization.
+
+Traditional ML workflows only verify whether a model scores well on a single
+train/test split. They rarely check whether the apparent improvement vanishes
+across random seeds, depends on leaked target proxies, exploits class imbalance,
+collapses under mild sensor noise, fails on vulnerable demographic slices, or
+lacks statistical significance.
+
+PROOFLOOP AI reverses that paradigm with one core scientific rule:
+
+  "An AI system must never accept its own conclusion without first attempting
+   to actively falsify and disprove it."
+
+================================================================================
+2. PROBLEM STATEMENT, RESEARCH GAP & ACADEMIC FOUNDATIONS
+================================================================================
+
+2.1 Problem Statement
+---------------------
+Existing machine learning experimentation workflows rely heavily on static
+point metrics (e.g., single-split accuracy or F1) and manual researcher
+interpretation. Consequently, they routinely fail to catch data leakage,
+random-seed cherry-picking, overfitting, majority-class accuracy illusions,
+miscalibrated probabilities, subgroup bias, and statistically insignificant claims.
+
+2.2 Literature Grounding & Research Gap
+---------------------------------------
+PROOFLOOP AI synthesizes and extends three foundational research directions:
+
+  [1] POPPER (Huang et al., ICML 2025)
+      - Concept: Sequential agentic falsification of scientific hypotheses
+        using anytime-valid statistical accumulation (e-values).
+      - PROOFLOOP Adoption: Bounded safe-betting E-Value accumulator across
+        sequential splits and Sub-Hypothesis Decomposition Trees.
+
+  [2] The AI Scientist-v2 (Sakana AI et al., ICLR 2025 Workshop)
+      - Concept: End-to-end automated research discovery using Progressive
+        Agentic Tree-Search and automated manuscript compilation.
+      - PROOFLOOP Adoption: Progressive Agentic Experiment Tree-Search branching
+        across model families and scalers, plus automated ICML/NeurIPS-style
+        LaTeX + BibTeX manuscript generation.
+
+  [3] Leakage & Reproducibility Crisis + REFORMS (Kapoor & Narayanan,
+      Patterns 2023 & Science Advances 2024)
+      - Concept: Taxonomy of ML leakage (preprocessing leakage, proxy targets,
+        group/cluster bleed, temporal look-ahead leakage) and the 32-item
+        REFORMS reporting checklist.
+      - PROOFLOOP Adoption: Automated leakage scanners, Clean-vs-Global-Fit
+        preprocessing inflation audit, GroupKFold vs Standard CV check,
+        Chronological vs Shuffled split audit, and an automated 32-Point
+        REFORMS Compliance Grader.
+
+================================================================================
+3. SIGNATURE INNOVATION: 13-VECTOR ADVERSARIAL SELF-VERIFICATION LOOP (ASVL)
+================================================================================
+
+Every hypothesis submitted to PROOFLOOP AI is evaluated across 13 distinct
+falsification and ML-quality vectors spanning 3 paradigms (Classification,
+Regression, and Time-Series Forecasting):
+
+--- PART I: Core Adversarial Vectors (proofloop/engine/adversarial.py) ---
+
+  Vector 01 | Seed & Split Fragility Attack
+            - Runs baseline and challenger models across 10 independent seeds
+              ([42, 7, 13, 99, 123, 2024, 777, 314, 888, 999]).
+            - Tracks per-seed reversals and standard deviation of Delta.
+            - Fails if challenger loses > 20% of seeds, mean Delta <= 0, or
+              variance exceeds threshold.
+
+  Vector 02 | Data Leakage & Feature Contamination Check
+            - Detects duplicate rows (> 2% ratio) and single-feature target
+              correlations with |r| >= 0.96 (flags exact leaked column names).
+
+  Vector 03 | Label / Target Permutation Sanity Check
+            - Randomly shuffles ground-truth target labels y across multiple
+              rounds and retrains the challenger model.
+            - If test performance remains suspiciously high (> 0.65 accuracy
+              or > 0.20 R2), flags critical memorization/leakage bug.
+
+  Vector 04 | Gaussian Noise Perturbation Stress Test
+            - Evaluates trained model robustness against scale-invariant input
+              noise scaled per column standard deviation at sigma = [0.05, 0.15,
+              0.30]. Flags catastrophic performance cliffs.
+
+  Vector 05 | Overfitting & Generalization Gap Audit
+            - Compares mean training score vs mean test score across all 10
+              seeds to flag memorization (gap > 0.15 classification, > 0.27 reg).
+
+  Vector 06 | Class Imbalance & Majority-Class Trap Check
+            - Compares raw Accuracy vs Balanced Accuracy on imbalanced targets.
+              Flags accuracy illusions when raw exceeds balanced accuracy > 0.12.
+
+  Vector 07 | Counterexample & Targeted Boundary Stress Extraction
+            - Extracts the top 5 highest-confidence misclassified samples (or
+              largest absolute residuals in regression) and applies targeted
+              +/- 0.5*std perturbations along top correlated features to measure
+              decision-boundary flip rate.
+
+--- PART II: Category A & B Quality & Structural Audits (quality_diagnostics.py) ---
+
+  Vector 08 | Temporal & Group/Cluster Leakage Audit
+            - Group Leakage: Compares Standard KFold vs GroupKFold when group/
+              patient cluster IDs exist. Flags accuracy drop > 0.06.
+            - Temporal Leakage: Detects look-ahead feature names (future_,
+              t_plus_1, lead_) and compares random shuffled splits vs strict
+              chronological splits on time-series benchmarks.
+
+  Vector 09 | Preprocessing Leakage Audit (Clean vs Global-Fit)
+            - Compares PROOFLOOP's fold-isolated Pipeline scaler against a
+              naive global-fit StandardScaler fitted on the whole dataset prior
+              to splitting, quantifying artificial inflation Delta_leak.
+
+  Vector 10 | Subgroup & Demographic Slice Vulnerability Scan (Giskard-style)
+            - Slices held-out test predictions across quantile bins (Bottom 33%,
+              Middle 34%, Top 33%) of top correlated features to uncover hidden
+              slice disparities (> 18% drop below overall performance).
+
+  Vector 11 | Train-Test Covariate Drift Detector (Deepchecks / Evidently-style)
+            - Computes two-sample Kolmogorov-Smirnov (KS) p-values, Population
+              Stability Index (PSI), and normalized Wasserstein distance across
+              all numeric columns between train and test splits.
+
+  Vector 12 | Probability Calibration & Brier / Residual Heteroscedasticity Audit
+            - Classification: Computes Brier Score, Expected Calibration Error
+              (ECE <= 0.12), and 10-bin calibration curves.
+            - Regression/Time-Series: Evaluates upper-vs-lower residual variance
+              ratio (heteroscedasticity <= 4.0).
+
+  Vector 13 | Permutation Feature Attribution & Shortcut Reliance Audit
+            - Runs test-set permutation importance to detect "Clever Hans"
+              shortcut dominance (> 65% predictive share in a single feature).
+
+================================================================================
+4. MATHEMATICAL & STATISTICAL FOUNDATIONS
+================================================================================
+
+4.1 Paired Effect & Confidence Bounds
+-------------------------------------
+For N=10 splits, let Delta_i = M_challenger(s_i) - M_baseline(s_i):
+
+  - Mean Improvement:    Delta_bar = (1/N) * sum(Delta_i)
+  - Paired Student t:    t = Delta_bar / (s_Delta / sqrt(N)), alpha = 0.05
+  - Wilcoxon Signed-Rank: Non-parametric paired test (scipy.stats.wilcoxon)
+  - Cohen's d:           d = (mean_chal - mean_base) / s_pooled
+  - Vectorized 95% Bootstrap Confidence Interval:
+    Resamples Delta vector B = 1,000 times with replacement via NumPy 2D
+    broadcasting and takes [2.5th, 97.5th] percentiles. If 0.0 lies inside
+    the interval (or CI_upper <= 0), superiority is NOT statistically proven.
+
+4.2 Anytime-Valid Sequential E-Value Accumulation (POPPER ICML 2025)
+--------------------------------------------------------------------
+At sequential step k = 1..N, each paired improvement Delta_k is mapped to a
+bounded safe-betting factor:
+
+    e_k = 1 + lambda * tanh(Delta_k / scale),    lambda = 0.65
+
+Because tanh(.) is odd and bounded in (-1, 1), under any symmetric null H0
+centered at <= 0: E_H0[e_k] <= 1 and e_k >= 1 - lambda > 0.
+The cumulative evidence wealth is:
+
+    E_t = prod_{k=1..t} e_k
+
+By Ville's Inequality, P_H0(exists t : E_t >= 1/alpha) <= alpha.
+At alpha = 0.05, E_final >= 20.0 provides anytime-valid statistical support.
+
+4.3 Probability Calibration (Brier Score & ECE)
+-----------------------------------------------
+  - Brier Score = (1/N) * sum((p_i - y_i)^2)
+  - ECE = sum_{b=1..10} (|B_b| / N) * |acc(B_b) - conf(B_b)|
+
+4.4 Covariate Drift (Population Stability Index)
+------------------------------------------------
+  - PSI = sum_{b=1..10} (actual_pct_b - expected_pct_b) * ln(actual_pct_b / expected_pct_b)
+
+4.5 Evidence Reliability Score (0.0 to 100.0) & Verdict Rules
+-------------------------------------------------------------
+Starts at 100.0 points and records an itemized Score Audit:
+  - CRITICAL attack failure : -40.0 (forces FALSIFIED verdict)
+  - HIGH attack failure     : -20.0
+  - MEDIUM attack failure   : -10.0
+  - Bootstrap CI crosses 0  : -20.0
+  - Paired t-test p >= 0.05 : -15.0
+  - E-value < 20.0          : -8.0
+  - Delta < expected_margin : -10.0
+
+Final Verdict Assignment:
+  - FALSIFIED     : Any CRITICAL failure OR Reliability Score < 40.0
+  - SUPPORTED     : Reliability Score >= 70.0 AND is_statistically_significant
+  - INCONCLUSIVE  : Marginal improvement, high variance, or insufficient power
+
+================================================================================
+5. MULTI-AGENT ARCHITECTURE (7 COORDINATED RESEARCH AGENTS)
+================================================================================
+
+Located in: proofloop/agents/
+
+  01. HypothesisAgent (hypothesis_agent.py)
+      - Formalizes structured hypotheses or parses plain English statements
+        (via regex + keyword disambiguation across classification, regression,
+        and time-series tasks) into validated ResearchHypothesis schemas.
+
+  02. ExperimentAgent (experiment_agent.py)
+      - Loads built-in or uploaded CSV datasets, injects optional controlled
+        stress tests, runs 3-fold CV controlled hyperparameter tuning
+        (select_controlled_configuration), and executes Sakana-v2 style
+        Progressive Agentic Tree-Search (run_progressive_tree_search) across
+        model families and scalers while pruning weak branches.
+
+  03. ExecutionAgent (execution_agent.py)
+      - Executes isolated baseline vs challenger model pipelines via
+        ExperimentRunner and returns fitted estimators for downstream reuse.
+
+  04. AdversarialAgent (adversarial_agent.py)
+      - Deploys the complete 13-vector ASVL & Quality Diagnostic battery
+        (7 adversarial attacks + 6 ML quality/structural leakage scans).
+
+  05. VerificationAgent (verification_agent.py)
+      - Executes inferential tests, Bootstrap CIs, Sequential E-Values,
+        Sub-Hypothesis Decomposition (SUB-H1..SUB-H4), 32-Point REFORMS Grading,
+        and Evidence Reliability scoring.
+
+  06. EvidenceAgent (evidence_agent.py)
+      - Generates cryptographic SHA-256 reproducibility fingerprints, saves
+        immutable JSON records in experiments/runs/, and compiles both
+        publication-ready Markdown reports and two-column ICML/NeurIPS LaTeX
+        (.tex) manuscripts with BibTeX citations.
+
+  07. ProofLoopOrchestrator (orchestrator.py)
+      - Directs the full lifecycle, logs timed AgentStepLog telemetry, and
+        governs the Autonomous Remediation Feedback Loop: when Iteration 1 is
+        FALSIFIED due to detected leaked or future-lead columns and
+        auto_remediate=True, it strips the offending columns and triggers
+        Iteration 2 to test whether the claim honestly survives without leakage.
+
+================================================================================
+6. LANGUAGES, TECHNOLOGIES, FRAMEWORKS & EXACT PACKAGE VERSIONS
+================================================================================
+
+6.1 Programming & Markup Languages
+----------------------------------
+  - Python 3.12.10      : Core ML engine, multi-agent orchestration, stats, API
+  - JavaScript (ES2022) : React 18 frontend UI & pure SVG chart rendering
+  - JSX                 : React declarative UI components
+  - SQL                 : SQLite (local default) / PostgreSQL (Docker/prod) DDL
+  - HTML5 & CSS3        : Vite entry point, dark scientific theme & @media print
+  - PowerShell (.ps1)   : Windows one-click dual-server launcher script
+  - LaTeX (.tex)        : Automated research paper export format
+  - Markdown (.md)      : Verification reports & architecture documentation
+  - YAML / Dockerfile   : Container orchestration (PostgreSQL + FastAPI + Vite)
+
+6.2 Runtime & Environment Tools
+-------------------------------
+  - Python Virtualenv   : .venv (Python 3.12.10)
+  - Node.js / npm       : Node v24.21.0 / npm 11.19.0
+  - Git                 : Git 2.55.0.windows.5
+  - Docker Compose      : PostgreSQL 16-alpine + Python 3.12-slim + Node 22-alpine
+
+6.3 Backend Python Libraries (from requirements.txt & installed .venv)
+----------------------------------------------------------------------
+  - numpy 2.5.5             : Vectorized bootstrap, perturbations, matrix math
+  - scipy 1.18.1            : Paired t-test, Wilcoxon, KS test, Wasserstein
+  - pandas 3.1.1            : Resilient CSV ingestion, feature slicing, DataFrames
+  - scikit-learn 1.9.1      : Pipelines, StandardScaler, RobustScaler, LR, Ridge,
+                              RF, GBM, DecisionTree, CalibratedClassifierCV(SVC),
+                              SVR, StratifiedKFold, GroupKFold, TimeSeriesSplit,
+                              permutation_importance, metrics
+  - statsmodels 0.15.0      : Statistical modeling support
+  - pydantic 2.14.4         : Strict typed schema validation & JSON contracts
+  - fastapi 0.165.0         : Async REST API, CORS, UploadFile, StaticFiles
+  - uvicorn 0.54.0          : ASGI web server
+  - sqlalchemy 2.1.9        : 10-table ORM + safe schema inspection/migrations
+  - python-multipart 0.0.34 : Multipart CSV file uploads
+  - rich 15.0.0             : Rich terminal tables, progress bars, verdict cards
+  - pytest 9.2.0            : Automated unit and integration testing
+  - httpx 0.28.1            : FastAPI TestClient HTTP testing
+
+6.4 Frontend Web Libraries (from frontend/package.json)
+-------------------------------------------------------
+  - react ^18.3.1           : Single-page interactive research UI
+  - react-dom ^18.3.1       : DOM rendering
+  - lucide-react ^0.460.0   : Vector UI icons
+  - vite ^5.4.11 (5.4.21)   : Dev server with /api proxy & production bundler
+  - @vitejs/plugin-react    : Fast Refresh JSX compiler
+  - Custom Pure SVG Engine  : Zero-dependency responsive charts (ReliabilityGauge,
+                              SeedComparisonChart, BootstrapCIChart,
+                              NoiseCurveChart, EValueTrajectoryChart,
+                              CalibrationCurveChart)
+
+================================================================================
+7. COMPLETE FILE-BY-FILE PROJECT STRUCTURE
+================================================================================
+
+PROOFLOOP_AI/ (c:\Users\user06\OneDrive\Desktop\Dyams\proof AI by anti)
+|
+|-- proofloop/
+|   |-- __init__.py                   Package version & metadata
+|   |-- config.py                     ProofLoopConfig thresholds, seeds, limits
+|   |-- schemas.py                    Pydantic schemas (Hypotheses, Tests, Verdicts)
+|   |-- core/
+|   |   |-- dataset.py                7 benchmarks + resilient CSV loader + injectors
+|   |   |-- models.py                 Pipeline ModelFactory (Classification & Reg)
+|   |   |-- metrics.py                Classif/Reg metrics, Calibration, Bootstrap, d
+|   |-- engine/
+|   |   |-- runner.py                 ExperimentRunner (single-split, KFold, TS)
+|   |   |-- adversarial.py            Core 7-vector ASVL falsification engine
+|   |   |-- quality_diagnostics.py    Category B + Group/Temporal/Drift/Slice/SHAP
+|   |   |-- academic_rigor.py         E-Values, Sub-Hypotheses, 32-pt REFORMS Grader
+|   |   |-- verifier.py               StatisticalVerifier & Score Audit engine
+|   |   |-- reporter.py               Rich terminal tables & verdict card printer
+|   |-- agents/
+|   |   |-- __init__.py               Multi-agent exports
+|   |   |-- hypothesis_agent.py       Agent 01: NL parser & claim formalizer
+|   |   |-- experiment_agent.py       Agent 02: Data prep, CV tuning & Tree-Search
+|   |   |-- execution_agent.py        Agent 03: Isolated model execution + reuse
+|   |   |-- adversarial_agent.py      Agent 04: 13-vector ASVL & Quality launcher
+|   |   |-- verification_agent.py     Agent 05: Statistical & REFORMS verification
+|   |   |-- evidence_agent.py         Agent 06: Provenance JSON, Markdown & LaTeX
+|   |   |-- orchestrator.py           Agent 07: Master loop & remediation driver
+|   |-- database/
+|       |-- __init__.py               ORM exports
+|       |-- session.py                SQLite/PostgreSQL engine + ALTER migration
+|       |-- models.py                 10 SQLAlchemy tables
+|       |-- crud.py                   Full pipeline persistence & API serializers
+|
+|-- backend/
+|   |-- server.py                     FastAPI REST API + SPA static file serving
+|
+|-- frontend/
+|   |-- index.html                    HTML shell + Inter / JetBrains Mono fonts
+|   |-- package.json                  React 18 + Vite + Lucide icons
+|   |-- vite.config.js                Proxy /api -> VITE_API_TARGET or 127.0.0.1:8000
+|   |-- src/
+|       |-- main.jsx                  React entry point
+|       |-- api.js                    Fetch API client for all REST endpoints
+|       |-- styles.css                Dark scientific theme + @media print rules
+|       |-- App.jsx                   7-tab interactive research laboratory UI
+|       |-- components/
+|           |-- Charts.jsx            6 custom SVG chart components
+|
+|-- benchmark/
+|   |-- run_benchmark.py              Standard ML vs PROOFLOOP ASVL benchmark suite
+|
+|-- datasets/
+|   |-- heart_risk_sample.csv         200-row clinical cardiovascular sample CSV
+|
+|-- experiments/runs/                 Archived JSON provenance artifacts
+|
+|-- documentation/
+|   |-- ARCHITECTURE_AND_GUIDE.md     Beginner-friendly walkthrough & pitch guide
+|   |-- RESEARCH_PAPER_DRAFT.md       ICML/NeurIPS workshop paper draft
+|   |-- PROOFLOOP_AI_COMPLETE_REPORT.txt  This complete plain-text report
+|
+|-- tests/
+|   |-- test_proofloop.py             9-test unit, integration & API test suite
+|
+|-- demo.py                           Rich CLI showcase (Diabetes + Leakage Loop)
+|-- Dockerfile.backend                Python 3.12-slim backend container
+|-- docker-compose.yml                PostgreSQL 16 + FastAPI + React stack
+|-- start_proofloop.ps1               Windows one-click dual-server launcher
+|-- requirements.txt                  Python dependencies
+|-- README.md                         Project documentation & benchmark summary
+|-- .gitignore                        Ignores .venv, node_modules, dist, *.db
+
+================================================================================
+8. END-TO-END EXECUTION WORKFLOW (STEP-BY-STEP)
+================================================================================
+
+  Step 1: Claim Input
+          User submits either a structured form or natural-language claim via UI
+          or REST API (/api/v1/hypotheses/parse -> /api/v1/experiments/run).
+
+  Step 2: Dataset & Paradigm Setup (Agent 01 & Agent 02)
+          HypothesisAgent sets TaskType (classification/regression/time_series).
+          ExperimentAgent loads dataset via DatasetManager._read_csv_resilient or
+          built-in generator. If tree_search=True, runs Depth-1 model screening
+          and Depth-2 scaler/param branching, pruning inferior candidates. If
+          auto_tune=True, runs 3-fold CV candidate tuning.
+
+  Step 3: Isolated Baseline vs Challenger Run (Agent 03)
+          ExecutionAgent fits both models inside strictly fold-isolated Pipelines
+          on default_seed=42, extracting multi-dimensional metrics, calibration
+          bins (Brier/ECE), or regression errors (R2/RMSE/MAE) and caching the
+          fitted challenger estimator to avoid redundant retrains.
+
+  Step 4: 13-Vector Adversarial & Quality Battery (Agent 04)
+          AdversarialAgent runs Vectors 01-13 (10-seed stability, correlation &
+          duplicate scan, GroupKFold/chronological split check, Clean-vs-Global
+          preprocessing inflation check, label permutation sanity check, Gaussian
+          noise stress curves, overfitting gap, imbalance trap, high-confidence
+          counterexamples, quantile subgroup slicing, KS/PSI/Wasserstein drift,
+          calibration/heteroscedasticity audit, and test permutation importance).
+
+  Step 5: Statistical, E-Value & REFORMS Verification (Agent 05)
+          StatisticalVerifier computes paired t-test, Wilcoxon signed-rank,
+          Cohen's d, 1,000-resample vectorized Bootstrap 95% CI, POPPER
+          Sequential E-Value trajectory, 4 Sub-Hypotheses, and the 32-Point
+          REFORMS Compliance checklist, issuing SUPPORTED / FALSIFIED /
+          INCONCLUSIVE alongside a 0-100 Evidence Reliability Score.
+
+  Step 6: Autonomous Remediation Feedback Loop (Agent 07)
+          If auto_remediate=True and Iteration 1 is FALSIFIED with flagged
+          leaked/future-lead columns, ProofLoopOrchestrator automatically drops
+          the contaminated columns and triggers Iteration 2 to evaluate whether
+          the claim still holds on clean data.
+
+  Step 7: Provenance Archival & Dual Export (Agent 06 & SQLAlchemy)
+          EvidenceAgent generates a SHA-256 fingerprint, compiles Markdown and
+          LaTeX manuscripts, writes JSON under experiments/runs/, and persists
+          all 10 relational tables into proofloop_research.db (or PostgreSQL).
+
+================================================================================
+9. DATABASE ARCHITECTURE (10-TABLE SQLALCHEMY ORM)
+================================================================================
+
+Configured in: proofloop/database/session.py & proofloop/database/models.py
+Default Local DB: sqlite:///./proofloop_research.db
+Production DB   : PostgreSQL via DATABASE_URL environment variable
+
+  1. users          : Researcher accounts (seeded default 'researcher')
+  2. projects       : Research workspaces (seeded default 'PROJ-CORE-01')
+  3. datasets       : Dataset keys, dimensions, leakage/noise flags, metadata
+  4. hypotheses     : Research statements, baseline/challenger, metric, margin
+  5. experiments    : Run IDs, iteration, verdict, reliability score, fingerprint
+  6. model_results  : Train/test metrics, confusion matrix, fit time per role
+  7. challenges     : Individual attack outcomes, severity, diagnostic JSON
+  8. verifications  : Paired t-test, Wilcoxon, Bootstrap CI bounds, Cohen's d
+  9. evidence       : Agent trace timeline, score audit, REFORMS, E-values, tree
+ 10. reports        : Stored Markdown, LaTeX (.tex), and Print-Ready HTML dossiers
+
+Auto-Migration: init_db() inspects columns via SQLAlchemy inspect(engine) and
+safely executes ALTER TABLE to add extra_json / latex_content / html_content
+when upgrading existing local SQLite databases without data loss.
+
+================================================================================
+10. FASTAPI REST API ENDPOINTS (backend/server.py)
+================================================================================
+
+  GET  /api/v1/health                        Platform health & version status
+  GET  /api/v1/dashboard                     KPI summary, projects, recent runs
+  GET  /api/v1/projects                      List research projects
+  POST /api/v1/projects                      Create a new research project
+  GET  /api/v1/datasets                      List 6 built-in + custom CSV datasets
+  GET  /api/v1/datasets/{id}/inspect         Schema, class balance, correlations, preview
+  POST /api/v1/datasets/upload               Upload custom CSV (resilient parser)
+  POST /api/v1/hypotheses/parse              Parse natural-language claim to JSON
+  POST /api/v1/experiments/run               Execute full 7-agent ASVL & persist
+  GET  /api/v1/experiments                   List all persisted experiment details
+  GET  /api/v1/experiments/{id}              Retrieve complete audit trail for run
+  DELETE /api/v1/experiments/{id}            Delete run record (cascade)
+  GET  /api/v1/reports/{id}/markdown         Download Markdown verification report
+  GET  /api/v1/reports/{id}/latex            Download ICML/NeurIPS LaTeX manuscript
+  GET  /api/v1/reports/{id}/html             Download self-contained print HTML dossier
+  POST /api/v1/benchmark/run                 Execute live Standard ML vs ASVL suite
+  POST /api/v1/verify                        Compatibility alias for /experiments/run
+  GET  /api/v1/runs                          List raw JSON artifact files
+  GET  /                                     Serves compiled React SPA (frontend/dist)
+
+================================================================================
+11. REACT FRONTEND DASHBOARD & VISUALIZATIONS (frontend/src/)
+================================================================================
+
+Built with an airy, high-clarity light-mode SaaS aesthetic inspired by Riotters'
+"Dashboard Drafts" (Dribbble #25899580): crisp #FFFFFF hairline cards on a warm
+off-white canvas (#F7F7F9), atmospheric peach/blush/yellow-pink-violet hero
+gradients, Plus Jakarta Sans + JetBrains Mono tabular typography, and 7 tabs:
+
+  1. Overview (Dashboard)
+     - Sticky translucent Top Horizontal Header Bar (no left sidebar): brand
+       mark, interactive Workspace/Project switcher pill, frosted center pill nav
+       with warm peach active tab (#FFF1EB / #DF6B3B), notification bell with
+       falsification alert dot, settings shortcut, and active-run status chip.
+     - Atmospheric Hero Banner + Organic Yellow-Pink-Violet Gradient Mesh panel
+       hosting the Floating Alerts Queue Card ("See all audits >").
+     - 4-Column Pastel Gradient Quick-Launch Suites (Sky Ice Blue, Soft
+       Lavender, Blush Rose Pink, Mint Green) + "Connected Tools" badges.
+     - Telemetry & Shielding Split Card with smooth area sparkline SVGs
+       (emerald upward reliability curve & coral risk curve).
+     - Experiment Verification Tracker with inline progress bars and
+       "See Details >" pills, plus Draft-1 bottom footer bar with interactive
+       green "Tooltips turn: on/off" switch.
+
+  2. New Hypothesis & Lab
+     - Natural-language Hypothesis Parser bar, Task Paradigm switcher
+       (Classification / Regression / Time-Series), dynamic metric selector,
+       and toggles for Leakage, Group Bleed, Temporal Lead, Noise, Auto-Tune,
+       Tree-Search, and Autonomous Feedback Loop.
+
+  3. Dataset Laboratory
+     - Inspects built-in or uploaded custom CSVs, renders duplicate/missing
+       counts, class or regression distribution, Feature-Target Correlation &
+       Leakage Scan table, and 8-row Data Preview table.
+
+  4. Adversarial & Quality Lab
+     - Displays the 13-vector ASVL & Quality Audit Matrix, Seed Stability SVG
+       chart, Noise Cliff SVG chart, Subgroup Slice Bias table, Test Permutation
+       Feature Attributions table, Train-Test Covariate Drift table (KS/PSI/
+       Wasserstein), and High-Confidence Counterexamples table.
+
+  5. Verification & E-Values
+     - Reliability Score SVG Circular Gauge, 95% Bootstrap CI around Null (0.0)
+       SVG visualizer, POPPER Sequential E-Value log-scale Trajectory SVG chart,
+       Probability Calibration Curve SVG chart (or Regression Residual summary),
+       4 Sub-Hypothesis cards (SUB-H1..SUB-H4), Statistical Summary, Score Audit
+       ledger, and Single-Split Metrics + Confusion Matrices table.
+
+  6. REFORMS & Provenance
+     - Experiment ID, SHA-256 Reproducibility Fingerprint, Autonomous Feedback
+       Loop comparison table (Iter 1 vs Iter 2), Progressive Tree-Search Branch
+       table, 32-Point REFORMS Compliance Grader table, and 7-Agent Timeline.
+
+  7. Reports & Benchmarks
+     - Live Standard ML vs PROOFLOOP ASVL Benchmark runner with scenario-level
+       error table, Markdown report viewer, Export Markdown (.md), Export
+       LaTeX (.tex), and Print / Save PDF (@media print clean white stylesheet).
+
+================================================================================
+12. CHRONOLOGICAL LOG OF EVERYTHING BUILT, FIXED, OPTIMIZED & VERIFIED TOGETHER
+================================================================================
+
+  Phase 1: Environment & Core Engine
+    - Detected local Windows Python 3.12.10, Git 2.55, and Node v24.21.0.
+    - Created isolated .venv and installed scientific/ML/API dependencies.
+    - Implemented dataset loader, isolated Pipelines, runner, and 4-vector ASVL.
+
+  Phase 2: Multi-Agent System, Database & React Frontend (v1.0)
+    - Built 7 coordinated agents plus Autonomous Iteration-2 Remediation Loop.
+    - Built 10-table SQLAlchemy ORM supporting local SQLite and PostgreSQL.
+    - Built FastAPI REST server and full React + Vite + SVG Dashboard.
+    - Created Dockerfile.backend, docker-compose.yml, demo.py, and benchmarks.
+
+  Phase 3: Performance Optimizations & Bug Fixes
+    - Fixed RandomForest Windows multi-process overhead (n_jobs=-1 -> n_jobs=1).
+    - Vectorized 1,000-resample Bootstrap CI using NumPy 2D broadcasting.
+    - Eliminated redundant model retrains by reusing default_seed fitted
+      baseline/challenger results and trained estimators across ASVL checks.
+    - Fixed binary precision/recall/F1 crash on non-{0,1} labels (pos_label).
+    - Fixed multiclass ROC-AUC calculation (multi_class='ovr').
+    - Fixed start_proofloop.ps1 working directory ($PSScriptRoot) & npm.cmd lookup.
+    - Fixed Docker Compose Vite /api proxy using VITE_API_TARGET.
+
+  Phase 4: Category A & Category B Research Extensions (12 Major Features)
+    - Implemented POPPER Sequential E-Values, Sub-Hypothesis Trees, Temporal &
+      Group/Cluster Leakage Audits, 32-Point REFORMS Grader, Progressive
+      Tree-Search, LaTeX + BibTeX export, Subgroup Slicing, Covariate Drift
+      (KS/PSI/Wasserstein), Preprocessing Leakage Simulator, Probability
+      Calibration (Brier/ECE), Permutation Shortcut Detection, and Regression/
+      Time-Series forecasting support.
+    - Upgraded SVM probability estimation to CalibratedClassifierCV(cv=3),
+      eliminating scikit-learn 1.9 deprecation warnings.
+    - Fixed natural-language parser keyword collision where "Logistic
+      Regression" matched the "regression" dataset alias instead of "diabetes".
+    - Preserved DatasetManager metadata["task"] compatibility across binary/
+      multiclass/regression/time-series callers.
+
+  Phase 5: Real-World CSV Upload Hardening (Live User Error Fix)
+    - Diagnosed user-reported error: "'utf-8' codec can't decode bytes in
+      position 135-136: invalid continuation byte".
+    - Built _read_csv_resilient() supporting UTF-8, UTF-8-SIG, CP1252,
+      Latin-1, UTF-16, replacement fallback, and semicolon/tab auto-detection.
+    - Diagnosed and fixed Pandas 3.1.1 StringDtype incompatibility where
+      np.issubdtype(..., np.number) raised TypeError on CSV string columns by
+      migrating all 10 checks to pd.api.types.is_numeric_dtype / is_float_dtype.
+    - Added inf/-inf cleanup and rare singleton-class (< 4 rows) filtering.
+
+  Phase 6: Unified Codebase Consolidation & Feature Merge (v1.1.0)
+    - Merged complementary engineering modules from secondary codebase into one
+      unified project directory and removed duplicate nested directory:
+        * Cryptographic Ledger (`proofloop/core/canonical.py` + `HashLedgerPanel.jsx`):
+          Cross-runtime deterministic 6-decimal JSON canonicalization and
+          SHA-256 linked block ledger verified directly in browser via Web Crypto.
+        * Multiplicity & Design Power (`proofloop/core/metrics.py` & `verifier.py`):
+          Exact 2^n sign-flip test, Holm-Bonferroni FWER adjustment, paired
+          Cohen's dz, P(Challenger > Baseline), MDE at 80% power & achieved power.
+        * Expanded Estimator Registry (`proofloop/core/models.py`): Added
+          Extra Trees, HistGradientBoosting, kNN, Gaussian Naive Bayes, and MLP
+          alongside existing Logistic/Ridge, RF, DT, SVM (calibrated), GBM.
+        * Bayesian GP-EI Tuning (`ExperimentAgent.run_bayesian_tuning`): Budgeted
+          Matern-5/2 Gaussian Process + Expected Improvement hyperparameter search.
+        * Expanded 15-Vector Audit & Multi-Repair Loop: Added Top-Feature Ablation
+          and MDE Power Design Audit, plus row deduplication and class_weight
+          rebalancing inside Iteration-2 remediation.
+        * Standalone HTML Dossier (`GET /api/v1/reports/{id}/html`), Unified CLI
+          (`python -m proofloop.cli serve|run|benchmark|datasets`), Fold-Delta
+          SVG Chart, and consolidated methodology/protocol docs (`documentation/`).
+
+================================================================================
+13. OBSERVED VERIFICATION, TEST & BENCHMARK RESULTS
+================================================================================
+
+  [A] Automated Test Suite (.\.venv\Scripts\python.exe -m pytest tests/ -v)
+      Result: 11 / 11 PASSED (109.30s)
+        1.  test_dataset_loader_and_inspection
+        2.  test_natural_language_hypothesis_parser
+        3.  test_model_factory (all 10 estimator families)
+        4.  test_canonical_hash_ledger_and_stats (SHA-256 chain, Sign-Flip, Holm)
+        5.  test_bayesian_tuning_and_cli (Matern-5/2 GP-EI + CLI datasets)
+        6.  test_non_zero_indexed_binary_metrics
+        7.  test_adversarial_attacks_battery
+        8.  test_statistical_verifier
+        9.  test_regression_and_temporal_group_leakage
+        10. test_orchestrator_remediation_feedback_loop
+        11. test_fastapi_endpoints (CP1252 CSV upload, 15 vectors, Tree-Search,
+            32-point REFORMS, 4-block hash ledger, Markdown/LaTeX/HTML exports)
+
+  [B] Cross-Runtime Ledger Hash Parity Check & CLI Run
+      - Python <-> Node SHA-256 canonical digest parity : MATCH: true
+      - CLI run (`python -m proofloop.cli run ... --bayes-opt --quiet`):
+        VERDICT: SUPPORTED (90.0/100) | DELTA: +0.3089 | Holm p=0.00390625
+        E-value=149.57 | REFORMS: 30/32 | Ledger Root: 14a0028775099926...
+
+  [C] Comparative Benchmark (.\.venv\Scripts\python.exe -m benchmark.run_benchmark)
+      Across 10 controlled trials (Sound vs Leakage, Noise, Imbalance):
+        - False Acceptance Rate (FAR) : Standard ML 66.7%  | PROOFLOOP ASVL 0.0%
+        - False Rejection Rate (FRR)  : Standard ML  0.0%  | PROOFLOOP ASVL 0.0%
+        - Planted Flaw Detection Rate : Standard ML   2/6  | PROOFLOOP ASVL  6/6
+        - Avg Compute Time per Claim  : Standard ML 0.349s | PROOFLOOP ASVL 5.616s
+
+  [D] Frontend Production Build & HTTP Probe
+      - Vite Build : Built cleanly in 4.69s (frontend/dist/)
+      - HTTP Probe : 200 OK across / and /api/v1/health on port 8009
+
+================================================================================
+14. LAUNCH, USAGE & DOCKER DEPLOYMENT GUIDE
+================================================================================
+
+  Option 1: One-Click Dual Server Launch (Backend :8000 + React Dev :5173)
+    cd "C:\Users\user06\OneDrive\Desktop\Dyams\proof AI by anti"
+    powershell -ExecutionPolicy Bypass -File .\start_proofloop.ps1
+
+  Option 2: Single-Port Production Server (Serves API + Compiled React UI :8000)
+    cd "C:\Users\user06\OneDrive\Desktop\Dyams\proof AI by anti"
+    .\.venv\Scripts\python.exe -m uvicorn backend.server:app --host 127.0.0.1 --port 8000
+
+  Option 3: Docker Compose Stack (PostgreSQL 16 + FastAPI + React Frontend)
+    docker compose up --build
+
+  Option 4: CLI Scripts & Verification
+    .\.venv\Scripts\python.exe demo.py
+    .\.venv\Scripts\python.exe -m benchmark.run_benchmark
+    .\.venv\Scripts\python.exe -m pytest tests/ -v
+
+================================================================================
+                                END OF REPORT
+================================================================================

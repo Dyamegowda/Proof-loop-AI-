@@ -1,0 +1,22 @@
+# Environments
+.venv/
+env/
+venv/
+ENV/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+
+# Experiment artifacts & local database
+experiments/runs/
+reports/generated/
+*.log
+*.db
+
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
