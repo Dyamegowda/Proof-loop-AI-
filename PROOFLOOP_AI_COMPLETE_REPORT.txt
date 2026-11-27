@@ -13,7 +13,7 @@ TABLE OF CONTENTS
 --------------------------------------------------------------------------------
   1. Executive Overview & Core Philosophy
   2. Problem Statement, Research Gap & Academic Foundations
-  3. Signature Innovation: 13-Vector Adversarial Self-Verification Loop (ASVL)
+  3. Signature Innovation: 18-Vector Adversarial Self-Verification Loop (ASVL)
   4. Mathematical & Statistical Foundations
   5. Multi-Agent Architecture (7 Coordinated Research Agents)
   6. Languages, Technologies, Frameworks & Exact Package Versions
@@ -85,7 +85,7 @@ PROOFLOOP AI synthesizes and extends three foundational research directions:
         REFORMS Compliance Grader.
 
 ================================================================================
-3. SIGNATURE INNOVATION: 13-VECTOR ADVERSARIAL SELF-VERIFICATION LOOP (ASVL)
+3. SIGNATURE INNOVATION: 18-Vector Adversarial Self-Verification Loop (ASVL)
 ================================================================================
 
 Every hypothesis submitted to PROOFLOOP AI is evaluated across 13 distinct
@@ -245,7 +245,7 @@ Located in: proofloop/agents/
         ExperimentRunner and returns fitted estimators for downstream reuse.
 
   04. AdversarialAgent (adversarial_agent.py)
-      - Deploys the complete 13-vector ASVL & Quality Diagnostic battery
+      - Deploys the complete 18-vector ASVL, Quality & Causal Diagnostic battery
         (7 adversarial attacks + 6 ML quality/structural leakage scans).
 
   05. VerificationAgent (verification_agent.py)
@@ -346,7 +346,7 @@ PROOFLOOP_AI/ (c:\Users\user06\OneDrive\Desktop\Dyams\proof AI by anti)
 |   |   |-- hypothesis_agent.py       Agent 01: NL parser & claim formalizer
 |   |   |-- experiment_agent.py       Agent 02: Data prep, CV tuning & Tree-Search
 |   |   |-- execution_agent.py        Agent 03: Isolated model execution + reuse
-|   |   |-- adversarial_agent.py      Agent 04: 13-vector ASVL & Quality launcher
+|   |   |-- adversarial_agent.py      Agent 04: 18-vector ASVL, Quality & Causal launcher
 |   |   |-- verification_agent.py     Agent 05: Statistical & REFORMS verification
 |   |   |-- evidence_agent.py         Agent 06: Provenance JSON, Markdown & LaTeX
 |   |   |-- orchestrator.py           Agent 07: Master loop & remediation driver
@@ -416,7 +416,7 @@ PROOFLOOP_AI/ (c:\Users\user06\OneDrive\Desktop\Dyams\proof AI by anti)
           bins (Brier/ECE), or regression errors (R2/RMSE/MAE) and caching the
           fitted challenger estimator to avoid redundant retrains.
 
-  Step 4: 13-Vector Adversarial & Quality Battery (Agent 04)
+  Step 4: 18-Vector Adversarial, Quality & Causal Battery (Agent 04)
           AdversarialAgent runs Vectors 01-13 (10-seed stability, correlation &
           duplicate scan, GroupKFold/chronological split check, Clean-vs-Global
           preprocessing inflation check, label permutation sanity check, Gaussian
@@ -525,7 +525,7 @@ gradients, Plus Jakarta Sans + JetBrains Mono tabular typography, and 7 tabs:
        Leakage Scan table, and 8-row Data Preview table.
 
   4. Adversarial & Quality Lab
-     - Displays the 13-vector ASVL & Quality Audit Matrix, Seed Stability SVG
+     - Displays the 18-vector ASVL, Quality & Causal Audit Matrix, Seed Stability SVG
        chart, Noise Cliff SVG chart, Subgroup Slice Bias table, Test Permutation
        Feature Attributions table, Train-Test Covariate Drift table (KS/PSI/
        Wasserstein), and High-Confidence Counterexamples table.
@@ -610,7 +610,7 @@ gradients, Plus Jakarta Sans + JetBrains Mono tabular typography, and 7 tabs:
           alongside existing Logistic/Ridge, RF, DT, SVM (calibrated), GBM.
         * Bayesian GP-EI Tuning (`ExperimentAgent.run_bayesian_tuning`): Budgeted
           Matern-5/2 Gaussian Process + Expected Improvement hyperparameter search.
-        * Expanded 15-Vector Audit & Multi-Repair Loop: Added Top-Feature Ablation
+        * Expanded 18-Vector & Causal Audit & Multi-Repair Loop: Added Top-Feature Ablation
           and MDE Power Design Audit, plus row deduplication and class_weight
           rebalancing inside Iteration-2 remediation.
         * Standalone HTML Dossier (`GET /api/v1/reports/{id}/html`), Unified CLI
@@ -633,7 +633,7 @@ gradients, Plus Jakarta Sans + JetBrains Mono tabular typography, and 7 tabs:
         8.  test_statistical_verifier
         9.  test_regression_and_temporal_group_leakage
         10. test_orchestrator_remediation_feedback_loop
-        11. test_fastapi_endpoints (CP1252 CSV upload, 15 vectors, Tree-Search,
+        11. test_fastapi_endpoints (CP1252 CSV upload, 18 vectors, Tree-Search,
             32-point REFORMS, 4-block hash ledger, Markdown/LaTeX/HTML exports)
 
   [B] Cross-Runtime Ledger Hash Parity Check & CLI Run

@@ -1868,13 +1868,13 @@ export default function App() {
                   </>
                 )}
 
-                {/* SUB-TAB 2: 15-VECTOR AUDITS & CHARTS */}
+                {/* SUB-TAB 2: 18-VECTOR & CAUSAL AUDITS & CHARTS */}
                 {resultSubTab === 'audits' && (
                   <>
                     <div className="card" style={{ marginBottom: 20 }}>
                       <div className="card-header-flex">
                         <div className="card-title">
-                          <ShieldAlert size={17} color="#c94a38" /> 15-Vector Audit Matrix for {activeDatasetId}
+                          <ShieldAlert size={17} color="#c94a38" /> 18-Vector &amp; Causal Audit Matrix for {activeDatasetId}
                         </div>
                         <span className="tool-pill tool-pill-mint">
                           {currentResultExp.adversarial_tests.filter((t) => t.passed).length}/{currentResultExp.adversarial_tests.length} Survived

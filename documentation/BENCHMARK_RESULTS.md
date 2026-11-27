@@ -6,6 +6,9 @@
 **Raw bundle:** [`benchmarks/results/benchmark-12c078e42578.json`](../benchmarks/results/benchmark-12c078e42578.json)
 **Protocol:** [`docs/BENCHMARK_PROTOCOL.md`](BENCHMARK_PROTOCOL.md)
 
+> **Current Codebase Benchmark (`benchmark/run_benchmark.py`, 10 trials across 5 scenarios):**
+> Verified on `2026-11-27`: Standard ML FAR = **66.7%** (4/6 flawed accepted, 33.3% detection, `0.598s`/claim) vs. PROOFLOOP ASVL (18-vector + causal + conformal) FAR = **0.0%** (6/6 planted flaws caught, **100.0%** detection, **0.0%** FRR on 4 valid trials, `12.666s`/claim). Historical notes below are from the initial v1.0.0 protocol draft.
+
 > **Scope.** Eleven pre-declared scenarios, one run per scenario, one machine. These numbers describe
 > *this battery on these scenarios*. They do not establish that PROOFLOOP generalises to arbitrary ML
 > claims, and they are not a literature comparison. Read the threats to validity before quoting them.

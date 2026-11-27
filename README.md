@@ -38,9 +38,10 @@ Instead of seeking purely confirmatory evidence, PROOFLOOP AI subjects every res
  [ 01. ML Pipeline Execution ] ──► Standard single-split training & baseline comparison
           │
           ▼
- [ 02. Adversarial & Quality Battery (15 Vectors) ]
-    ├─ Core ASVL: Seed/Horizon Fragility, Data/Duplicate Leakage, Label Permutation, Noise Stress, Overfitting Gap, Class Imbalance, Counterexamples
-    └─ Extended Diagnostics: Temporal & GroupKFold Leakage, Preprocessing Simulator, Subgroup Slice Scan, KS/PSI/Wasserstein Drift, Calibration ECE/Brier & Heteroscedasticity, Clever-Hans Shortcut Attribution, Top-Feature Ablation, MDE Power Design Audit
+ [ 02. Adversarial, Quality & Causal Battery (18 Vectors) ]
+    ├─ Core ASVL (7): Seed/Horizon Fragility, Data/Duplicate Leakage, Label Permutation, Noise Stress, Overfitting Gap, Class Imbalance, Counterexamples
+    ├─ Quality & Structural Leakage (9): Temporal & GroupKFold Leakage, Preprocessing Simulator, Subgroup Slice Scan, KS/PSI/Wasserstein Drift, Calibration ECE/Brier & Heteroscedasticity, Clever-Hans Shortcut Attribution, Top-Feature Ablation, MDE Power Design Audit, Subtle/Nonlinear Proxy Scan
+    └─ Causal Integrity (2): Confounder Stratification (Simpson's Paradox), Placebo & Spurious Feature Intervention
           │
           ▼
  [ 03. Independent Statistical & Cryptographic Verification ]
@@ -103,7 +104,7 @@ Or serve both API & built React UI directly via FastAPI at `http://127.0.0.1:800
 .\.venv\Scripts\python.exe -m proofloop.cli run --statement "Random Forest outperforms Logistic Regression on diabetes clinical data" --bayes-opt
 .\.venv\Scripts\python.exe demo.py
 ```
-Runs across built-in/custom CSV benchmarks, controlled Bayes GP-EI / Sakana Tree-Search, 15-vector falsification, and multi-strategy autonomous remediation (stripping leaked columns, deduplicating rows, rebalancing class weights). Also exports `.md`, `.tex` (ICML/NeurIPS LaTeX), and standalone print-ready `.html` dossiers.
+Runs across built-in/custom CSV benchmarks, controlled Bayes GP-EI / Sakana Tree-Search, the 18-vector falsification & causal battery, and multi-strategy autonomous remediation (stripping leaked columns, deduplicating rows, rebalancing class weights). Also exports `.md`, `.tex` (ICML/NeurIPS LaTeX), and standalone print-ready `.html` dossiers.
 
 ### 4. Run Benchmark & Automated Tests
 ```powershell
@@ -116,9 +117,9 @@ Runs across built-in/custom CSV benchmarks, controlled Bayes GP-EI / Sakana Tree
 ## 📊 Observed Scientific Benchmark Results
 
 Across 10 controlled trials spanning Sound Clinical/Synthetic claims and Flawed claims (Data Leakage, High Sensor Noise, Class Imbalance Trap):
-- **Standard ML False Acceptance Rate (FAR)**: `66.7%` (naively accepts leaked/noisy/imbalanced claims)
-- **PROOFLOOP ASVL False Acceptance Rate (FAR)**: `0.0%` (`6/6` planted flaws caught; `0.0%` false rejections)
-- **Avg Verification Overhead**: `7.232s` per claim (vs `0.422s` single-split evaluation)
+- **Standard ML False Acceptance Rate (FAR)**: `66.7%` (4/6 flawed trials accepted; 33.3% detection)
+- **PROOFLOOP ASVL False Acceptance Rate (FAR)**: `0.0%` (`6/6` planted flaws caught, `100.0%` detection; `0.0%` false rejections on 4 valid trials)
+- **Avg Verification Overhead**: `12.666s` per claim for the full 18-vector + causal + conformal battery (vs `0.598s` single-split evaluation)
 - **Reproducibility Fingerprint**: Cryptographic SHA-256 traceability for every verdict.
 
 ---
@@ -126,7 +127,7 @@ Across 10 controlled trials spanning Sound Clinical/Synthetic claims and Flawed 
 ## 🛣️ Research & Product Roadmap
 
 - [x] **Phase 1: Core ML Execution Engine** (Dataset isolation, Scikit-learn pipelines)
-- [x] **Phase 2: Adversarial Self-Verification Loop (ASVL)** (6-vector falsification battery)
+- [x] **Phase 2: Adversarial Self-Verification Loop (ASVL)** (18-vector falsification, quality & causal battery)
 - [x] **Phase 3: Statistical Verification Engine** (95% Bootstrap CI, paired t-tests, Wilcoxon, Cohen's d)
 - [x] **Phase 4: 7-Agent Orchestrator** (Autonomous remediation feedback loop)
 - [x] **Phase 5: Benchmark Suite & Reproducibility Audit**

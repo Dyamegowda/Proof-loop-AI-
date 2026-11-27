@@ -1,6 +1,9 @@
 """
 Agent 4: Adversarial Agent.
-Deploys the 7 core ASVL falsification vectors + 6 ML Quality, Calibration, Drift & Structural Leakage diagnostics.
+Canonical definition of the 18-Vector Adversarial, Quality & Causal Verification Battery:
+  - 7 Core Adversarial Stress Attacks (`AdversarialEngine`)
+  - 9 ML Quality, Drift, Calibration & Structural Leakage Diagnostics (`QualityDiagnosticsEngine`)
+  - 2 Causal Integrity Audits (`CausalReasoningEngine`)
 """
 
 from typing import List, Tuple, Dict, Any, Optional
@@ -12,6 +15,28 @@ from proofloop.engine.causal import CausalReasoningEngine
 from proofloop.engine.quality_diagnostics import QualityDiagnosticsEngine
 from proofloop.engine.runner import ExperimentRunner
 from proofloop.config import ProofLoopConfig, DEFAULT_CONFIG
+
+
+CANONICAL_VERIFICATION_VECTORS: List[Dict[str, str]] = [
+    {"id": "V01", "group": "CORE_ADVERSARIAL", "name": "Seed & Split Fragility Attack"},
+    {"id": "V02", "group": "CORE_ADVERSARIAL", "name": "Data Leakage & Contamination Check"},
+    {"id": "V03", "group": "QUALITY_DIAGNOSTIC", "name": "Temporal & Group/Cluster Leakage Audit"},
+    {"id": "V04", "group": "QUALITY_DIAGNOSTIC", "name": "Preprocessing Leakage Audit (Clean vs Global-Fit)"},
+    {"id": "V05", "group": "CORE_ADVERSARIAL", "name": "Label Permutation Sanity Check"},
+    {"id": "V06", "group": "CORE_ADVERSARIAL", "name": "Gaussian Noise Perturbation Stress Test"},
+    {"id": "V07", "group": "CORE_ADVERSARIAL", "name": "Overfitting & Generalization Gap Audit"},
+    {"id": "V08", "group": "CORE_ADVERSARIAL", "name": "Class Imbalance & Majority Trap Check"},
+    {"id": "V09", "group": "CORE_ADVERSARIAL", "name": "Counterexample & Boundary Stress Extraction"},
+    {"id": "V10", "group": "QUALITY_DIAGNOSTIC", "name": "Subgroup & Slice Vulnerability Scan"},
+    {"id": "V11", "group": "QUALITY_DIAGNOSTIC", "name": "Train-Test Covariate Drift (KS / PSI / Wasserstein)"},
+    {"id": "V12", "group": "QUALITY_DIAGNOSTIC", "name": "Probability Calibration & Brier Score Audit"},
+    {"id": "V13", "group": "QUALITY_DIAGNOSTIC", "name": "Feature Attribution & Shortcut Reliance Audit"},
+    {"id": "V14", "group": "QUALITY_DIAGNOSTIC", "name": "Top-Feature Ablation Robustness Audit"},
+    {"id": "V15", "group": "QUALITY_DIAGNOSTIC", "name": "Statistical Power & MDE Design Audit"},
+    {"id": "V16", "group": "QUALITY_DIAGNOSTIC", "name": "Subtle Leakage, Near-Duplicate & Nonlinear Proxy Scan"},
+    {"id": "V17", "group": "CAUSAL", "name": "Causal Confounder Stratification Audit"},
+    {"id": "V18", "group": "CAUSAL", "name": "Causal Placebo & Spurious Intervention Audit"},
+]
 
 
 class AdversarialAgent:

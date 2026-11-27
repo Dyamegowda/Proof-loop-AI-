@@ -1,7 +1,7 @@
 """
 Agent 7: Orchestrator Agent.
 Coordinates all 7 research agents, executes the Adversarial Self-Verification Loop (ASVL),
-Progressive Experiment Tree-Search, 13-vector Quality/Adversarial Battery,
+Progressive Experiment Tree-Search, 18-vector Adversarial/Quality/Causal Battery,
 Sequential E-Values, REFORMS 32-Point Audit, and Autonomous Remediation Loops.
 """
 

@@ -5,7 +5,7 @@
 ---
 
 ## Abstract
-Modern machine learning experimentation frequently relies on single-split evaluation metrics and manual researcher interpretation to validate algorithmic improvements. This paradigm fails to systematically guard against data leakage, random-seed cherry-picking, overfitting, class-imbalance accuracy illusions, and insufficient statistical power. We introduce **PROOFLOOP AI**, an autonomous multi-agent software platform centered on a novel **Adversarial Self-Verification Loop (ASVL)**. Rather than merely optimizing confirmatory metrics, PROOFLOOP deploys a 6-vector falsification battery—covering seed fragility across 10 splits, feature-target leakage correlation audits, multi-round label permutation sanity checks, scale-invariant Gaussian noise stress curves, generalization-gap auditing, and balanced-accuracy disparity verification—followed by paired Student's $t$-tests, Wilcoxon signed-rank tests, and 95% non-parametric bootstrap confidence intervals. Furthermore, an autonomous remediation feedback loop isolates and removes detected leakage artifacts to test whether claims remain valid honestly. Across controlled benchmark scenarios, ASVL drastically reduces False Acceptance Rates (FAR) compared to conventional ML evaluation pipelines while preserving cryptographic SHA-256 evidence provenance.
+Modern machine learning experimentation frequently relies on single-split evaluation metrics and manual researcher interpretation to validate algorithmic improvements. This paradigm fails to systematically guard against data leakage, random-seed cherry-picking, overfitting, class-imbalance accuracy illusions, and insufficient statistical power. We introduce **PROOFLOOP AI**, an autonomous multi-agent software platform centered on a novel **Adversarial Self-Verification Loop (ASVL)**. Rather than merely optimizing confirmatory metrics, PROOFLOOP deploys an 18-vector falsification, quality, and causal verification battery—covering 7 core adversarial stress attacks (seed fragility across 10 splits, feature-target leakage correlation audits, label permutation sanity checks, Gaussian noise stress curves, generalization-gap auditing, class-imbalance traps, and counterexample boundary extraction), 9 ML quality & structural leakage diagnostics (temporal/group leakage, preprocessing leakage simulator, subgroup slice scan, KS/PSI/Wasserstein covariate drift, calibration ECE/Brier, Clever-Hans shortcut attribution, top-feature ablation, MDE design power, and subtle nonlinear proxy scan), and 2 causal audits (confounder stratification / Simpson's paradox and causal placebo intervention)—followed by paired Student's $t$-tests, Wilcoxon signed-rank tests, exact sign-flip randomization, Holm-Bonferroni correction, anytime-valid POPPER E-values, split conformal uncertainty, and 95% non-parametric bootstrap confidence intervals. Furthermore, an autonomous remediation feedback loop isolates and removes detected leakage artifacts to test whether claims remain valid honestly. Across controlled benchmark scenarios, ASVL drastically reduces False Acceptance Rates (FAR) compared to conventional ML evaluation pipelines while preserving cryptographic SHA-256 evidence provenance.
 
 ---
 
@@ -32,18 +32,35 @@ PROOFLOOP implements 7 specialized agents (`proofloop/agents/`):
 1. **Hypothesis Agent**: Formalizes natural-language claims into canonical baseline/challenger/metric schemas.
 2. **Experiment Agent**: Enforces isolated data loading and preprocessing boundaries.
 3. **Execution Agent**: Runs `StandardScaler` + estimator Scikit-learn pipelines without fit contamination.
-4. **Adversarial Agent**: Deploys the 6-vector ASVL falsification battery.
+4. **Adversarial Agent**: Deploys the 18-vector ASVL, quality, and causal verification battery.
 5. **Verification Agent**: Computes paired $t$-tests, Wilcoxon signed-rank $p$-values, Cohen's $d$, and 1,000-resample 95% Bootstrap Confidence Intervals.
 6. **Evidence Agent**: Records SHA-256 provenance fingerprints, full score audits, and Markdown reports.
 7. **Orchestrator Agent**: Governs iterative remediation (e.g., stripping flagged leaked features in Iteration 2).
 
-### 3.2 Six Adversarial Falsification Vectors
-1. **Seed Fragility Attack**: Evaluates $\Delta_s$ across 10 fixed seeds (`[42, 7, 13, 99, 123, 2024, 777, 314, 888, 999]`). Fails if reversal rate $> 20\%$ or $\sigma_\Delta > 0.045$.
-2. **Data Leakage & Contamination Check**: Scans exact duplicate rows ($> 2\%$) and suspicious single-feature target Pearson correlations ($|r| \ge 0.96$).
-3. **Label Permutation Sanity Check**: Shuffles target vector $y$ across 3 random rounds; flags critical failure if test accuracy exceeds $0.65$.
-4. **Scale-Invariant Gaussian Noise Stress Test**: Injects $\epsilon \sim \mathcal{N}(0, \sigma \cdot \text{std}(X_j))$ for $\sigma \in \{0.05, 0.15, 0.30\}$ to detect robustness cliffs ($> 12\%$ drop at $\sigma = 0.05$).
-5. **Overfitting & Generalization Gap Audit**: Flags models where $\bar{\mathcal{M}}_{\text{train}} - \bar{\mathcal{M}}_{\text{test}} > 0.15$.
-6. **Class Imbalance & Majority-Class Trap**: Flags cases where raw accuracy exceeds balanced accuracy by $> 0.12$.
+### 3.2 Canonical 18 Verification Vectors (`CANONICAL_VERIFICATION_VECTORS`)
+**Core ASVL Attacks (7 vectors, `AdversarialEngine`)**:
+1. **Seed & Split Fragility Attack**: Evaluates $\Delta_s$ across 10 fixed seeds (`[42, 7, 13, 99, 123, 2024, 777, 314, 888, 999]`).
+2. **Data Leakage & Feature Contamination Detector**: Scans exact duplicate rows and single-feature target correlations ($|r| \ge 0.96$).
+3. **Label Permutation Sanity Check**: Shuffles target vector $y$; flags critical failure if test score remains high.
+4. **Gaussian Noise Perturbation Stress Test**: Injects scale-invariant Gaussian noise across $\sigma \in \{0.05, 0.15, 0.30\}$.
+5. **Overfitting & Generalization Gap Audit**: Flags models where train-test generalization gap exceeds threshold.
+6. **Class Imbalance & Majority-Class Trap Check**: Compares raw accuracy vs balanced accuracy.
+7. **Counterexample & Boundary Stress Extraction**: Probes high-confidence prediction errors and boundary fragility.
+
+**ML Quality, Drift, Calibration & Structural Leakage Diagnostics (9 vectors, `QualityDiagnosticsEngine`)**:
+8. **Temporal & Group/Cluster Leakage Audit** (`TimeSeriesSplit` / `GroupKFold` vs random split inflation).
+9. **Preprocessing Leakage Simulator** (detects global-fit scaling/imputation inflation).
+10. **Subgroup & Slice Vulnerability Scan** (quantile performance drops on top features).
+11. **Train-Test Covariate Drift** (KS test, PSI, Wasserstein distance).
+12. **Probability Calibration & Brier / Residual Heteroscedasticity Audit** (ECE, Brier score, error variance ratio).
+13. **Feature Attribution & Clever-Hans Shortcut Reliance** (permutation importance concentration).
+14. **Top-Feature Ablation Robustness Probe** (sensitivity to removing the dominant feature).
+15. **Design Power & Minimum Detectable Effect (MDE) Audit** (80%-power paired MDE check).
+16. **Subtle Leakage, Near-Duplicate & Nonlinear Proxy Scan** (solo-feature shallow tree probe + cosine near-duplicates).
+
+**Causal Integrity Audits (2 vectors, `CausalReasoningEngine`)**:
+17. **Causal Confounder Stratification & Simpson's Paradox Audit**.
+18. **Causal Placebo & Spurious Feature Intervention Audit**.
 
 ---
 

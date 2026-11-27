@@ -12,6 +12,8 @@ by a targeted search", not "does not exist".
 
 ---
 
+> **Note on Vector Naming:** The canonical codebase in `proofloop/agents/adversarial_agent.py` (`CANONICAL_VERIFICATION_VECTORS`) implements **18 deterministic verification vectors** (7 Core ASVL + 9 Quality/Drift/Structural Leakage + 2 Causal Audits). Any earlier reference to "14 probes" below reflects an early draft benchmark protocol.
+
 ## 1. The three literatures this sits between
 
 PROOFLOOP is not the first system in any of these three areas. Its claim depends on what happens when

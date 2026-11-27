@@ -9,10 +9,15 @@ Exposes full-stack endpoints for:
 - Live Standard ML vs PROOFLOOP ASVL Benchmark Runner
 """
 
-import os
+import base64
+import hashlib
+import hmac
 import json
+import os
+import secrets
+import time
 from contextlib import asynccontextmanager
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException, Depends, UploadFile, File, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -70,32 +75,88 @@ app.add_middleware(
 
 orchestrator = ProofLoopOrchestrator()
 
+# Per-process cryptographic secret fallback if PROOFLOOP_SESSION_SECRET is not set
+_SESSION_SECRET: bytes = (
+    os.environ.get("PROOFLOOP_SESSION_SECRET") or secrets.token_urlsafe(32)
+).encode("utf-8")
+_SESSION_TTL_SECONDS = int(os.environ.get("PROOFLOOP_SESSION_TTL", "86400"))
+
 
 # ------------------------------------------------------------------
-# Publisher Session Helpers
+# Cryptographic Session Token & Access Helpers
 # ------------------------------------------------------------------
+
+def _sign_session_token(user_id: int, project_id: str) -> str:
+    """Issues an HMAC-SHA256 signed, nonce-backed, time-bounded session token."""
+    now = int(time.time())
+    payload = {
+        "uid": int(user_id),
+        "pid": str(project_id),
+        "iat": now,
+        "exp": now + _SESSION_TTL_SECONDS,
+        "jti": secrets.token_hex(12),
+    }
+    raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    b64_payload = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+    sig = hmac.new(_SESSION_SECRET, b64_payload.encode("ascii"), hashlib.sha256).digest()
+    b64_sig = base64.urlsafe_b64encode(sig).decode("ascii").rstrip("=")
+    return f"{b64_payload}.{b64_sig}"
+
+
+def _verify_session_token(token: str) -> Dict[str, Any]:
+    """Verifies HMAC signature (constant-time) and expiration of a Bearer session token."""
+    parts = token.split(".")
+    if len(parts) != 2:
+        raise HTTPException(status_code=401, detail="Malformed session token.")
+    b64_payload, b64_sig = parts
+    expected_sig = hmac.new(_SESSION_SECRET, b64_payload.encode("ascii"), hashlib.sha256).digest()
+    expected_b64 = base64.urlsafe_b64encode(expected_sig).decode("ascii").rstrip("=")
+    if not hmac.compare_digest(b64_sig, expected_b64):
+        raise HTTPException(status_code=401, detail="Invalid session token signature.")
+    try:
+        padded = b64_payload + "=" * (-len(b64_payload) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
+    except Exception:
+        raise HTTPException(status_code=401, detail="Corrupted session token payload.")
+    if int(claims.get("exp", 0)) < int(time.time()):
+        raise HTTPException(status_code=401, detail="Session token has expired.")
+    return claims
+
+
+def _resolve_auth_context(request: Optional[Request], db: Optional[Session] = None) -> Tuple[Optional[int], Optional[str]]:
+    """
+    Extracts verified (user_id, project_id) strictly from a signed Authorization: Bearer token.
+    Never trusts unsigned client-supplied user/project headers.
+    """
+    if request is None:
+        return None, None
+    auth_hdr = request.headers.get("authorization") or ""
+    if not auth_hdr.strip():
+        return None, None
+    if not auth_hdr.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Authorization header must use Bearer token scheme.")
+    token = auth_hdr[7:].strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Missing Bearer token.")
+    claims = _verify_session_token(token)
+    uid = int(claims["uid"])
+    pid = str(claims.get("pid") or "") or None
+    if db is not None and pid is None:
+        proj = db.query(ProjectRecord).filter(ProjectRecord.owner_id == uid).first()
+        pid = proj.id if proj else None
+    return uid, pid
+
 
 def _get_publisher_project_id(request: Request) -> Optional[str]:
-    """Extracts publisher project id from request header for data isolation."""
-    return request.headers.get("x-publisher-project-id") or None
+    """Returns verified project_id from Bearer token if authenticated."""
+    _, pid = _resolve_auth_context(request)
+    return pid
 
 
 def _get_publisher_user_id(request: Request, db: Optional[Session] = None) -> Optional[int]:
-    """Extracts publisher user_id from header or infers from project owner_id."""
-    raw = request.headers.get("x-publisher-user-id")
-    if raw:
-        try:
-            uid = int(raw)
-            if uid > 0:
-                return uid
-        except ValueError:
-            pass
-    pub_proj = _get_publisher_project_id(request)
-    if pub_proj and db is not None:
-        proj = db.query(ProjectRecord).filter(ProjectRecord.id == pub_proj).first()
-        if proj and proj.owner_id:
-            return int(proj.owner_id)
-    return None
+    """Returns verified user_id from Bearer token if authenticated."""
+    uid, _ = _resolve_auth_context(request, db)
+    return uid
 
 
 def _get_user_project_ids(
@@ -103,7 +164,7 @@ def _get_user_project_ids(
     project_id: Optional[str],
     user_id: Optional[int] = None,
 ) -> List[str]:
-    """Returns list of project ids owned by the authenticated publisher."""
+    """Returns list of project ids owned by the authenticated user."""
     if user_id is not None:
         user_projects = db.query(ProjectRecord.id).filter(ProjectRecord.owner_id == user_id).all()
         ids = [p[0] for p in user_projects]
@@ -126,23 +187,21 @@ def _provision_publisher_session(
     auth_provider: str = "google",
     avatar_url: str = "",
 ) -> Dict[str, Any]:
-    """Finds or creates a UserRecord and dedicated ProjectRecord for an authenticated email."""
-    import hashlib
-
+    """Finds or creates a UserRecord and dedicated ProjectRecord and returns a signed HMAC session token."""
     email_norm = email.strip().lower()
     if "@" not in email_norm:
         raise HTTPException(status_code=400, detail="Please provide a valid email address.")
 
     clean_name = (full_name or email_norm.split("@")[0]).strip()
     org_name = (organization or "Google Account").strip()
-    role_str = f"Google · {org_name}" if auth_provider == "google" else f"Publisher · {org_name}"
+    role_str = f"Google · {org_name}" if auth_provider == "google" else f"Researcher · {org_name}"
 
     user = db.query(UserRecord).filter(UserRecord.email == email_norm).first()
     if not user:
-        base_uname = "".join(ch for ch in email_norm.split("@")[0] if ch.isalnum() or ch in ("_", "-"))[:40] or "publisher"
+        base_uname = "".join(ch for ch in email_norm.split("@")[0] if ch.isalnum() or ch in ("_", "-"))[:40] or "researcher"
         uname = base_uname
         if db.query(UserRecord).filter(UserRecord.username == uname).first():
-            uname = f"{base_uname}_{os.urandom(2).hex()}"
+            uname = f"{base_uname}_{secrets.token_hex(2)}"
         user = UserRecord(
             username=uname,
             full_name=clean_name,
@@ -178,7 +237,7 @@ def _provision_publisher_session(
             db.commit()
             db.refresh(proj)
 
-    token = hashlib.sha256(f"{user.id}:{email_norm}:{user.role}".encode("utf-8")).hexdigest()[:24]
+    token = _sign_session_token(user.id, proj.id)
     return {
         "user_id": user.id,
         "username": user.username,
@@ -212,13 +271,6 @@ def _assert_experiment_access(db: Session, request: Request, exp: ExperimentReco
 class ProjectCreate(BaseModel):
     name: str
     description: str = ""
-
-
-class PublisherLoginRequest(BaseModel):
-    full_name: str = Field(..., min_length=2)
-    email: str = Field(..., min_length=4)
-    organization: str = "Independent Editorial Board"
-    access_code: str = ""
 
 
 class GoogleLoginRequest(BaseModel):
@@ -305,10 +357,15 @@ def get_auth_config() -> Dict[str, Any]:
 
 @app.post("/api/v1/auth/google")
 def google_login(req: GoogleLoginRequest, db: Session = Depends(get_db)) -> Dict[str, Any]:
-    """Authenticates via Google Identity Services JWT credential or Google email profile."""
-    configured_cid = (os.environ.get("GOOGLE_CLIENT_ID") or req.client_id or "").strip()
+    """Authenticates via Google Identity Services JWT credential or local dev Google profile."""
+    configured_cid = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
 
     if req.credential:
+        if not configured_cid:
+            raise HTTPException(
+                status_code=503,
+                detail="Server GOOGLE_CLIENT_ID must be configured to verify Google OAuth tokens.",
+            )
         import httpx
         try:
             resp = httpx.get(
@@ -323,7 +380,7 @@ def google_login(req: GoogleLoginRequest, db: Session = Depends(get_db)) -> Dict
             raise HTTPException(status_code=401, detail="Invalid or expired Google Sign-In token.")
 
         claims = resp.json()
-        if configured_cid and claims.get("aud") != configured_cid:
+        if claims.get("aud") != configured_cid:
             raise HTTPException(status_code=401, detail="Google token audience mismatch.")
         if str(claims.get("email_verified", "false")).lower() != "true":
             raise HTTPException(status_code=401, detail="Google account email is not verified.")
@@ -341,9 +398,9 @@ def google_login(req: GoogleLoginRequest, db: Session = Depends(get_db)) -> Dict
             avatar_url=avatar_url,
         )
 
-    # Local Google account login when no server GOOGLE_CLIENT_ID is enforced
-    if os.environ.get("GOOGLE_CLIENT_ID", "").strip():
-        raise HTTPException(status_code=401, detail="Google OAuth credential token is required.")
+    # Local dev/test fallback only when server GOOGLE_CLIENT_ID is unset and dev auth is allowed
+    if configured_cid or os.environ.get("PROOFLOOP_ALLOW_DEV_AUTH", "true").lower() == "false":
+        raise HTTPException(status_code=401, detail="Verified Google OAuth credential token is required.")
 
     if not req.email or "@" not in req.email:
         raise HTTPException(status_code=400, detail="Please enter a valid Google email address.")
@@ -358,18 +415,6 @@ def google_login(req: GoogleLoginRequest, db: Session = Depends(get_db)) -> Dict
         organization=org,
         auth_provider="google",
         avatar_url=req.avatar_url or "",
-    )
-
-
-@app.post("/api/v1/auth/publisher/login")
-def publisher_login(req: PublisherLoginRequest, db: Session = Depends(get_db)) -> Dict[str, Any]:
-    """Authenticates or provisions a Publisher / Principal Investigator session in SQLAlchemy."""
-    return _provision_publisher_session(
-        db=db,
-        email=req.email,
-        full_name=req.full_name,
-        organization=req.organization.strip() or "Editorial Board",
-        auth_provider="publisher",
     )
 
 

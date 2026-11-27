@@ -1,6 +1,6 @@
 """
 Comprehensive Test Suite for PROOFLOOP AI.
-Tests datasets, natural-language hypothesis parsing, 6-vector ASVL attacks,
+Tests datasets, natural-language hypothesis parsing, 18-vector ASVL & causal audits,
 statistical verification, autonomous remediation feedback loops, SQLAlchemy DB, and FastAPI endpoints.
 """
 
@@ -221,15 +221,6 @@ def test_fastapi_endpoints():
         assert r_health.status_code == 200
         assert r_health.json()["platform"] == "PROOFLOOP AI"
 
-        r_login = client.post("/api/v1/auth/publisher/login", json={
-            "full_name": "Dr. Test Publisher",
-            "email": "pytest.publisher@proofloop.ai",
-            "organization": "ICML Test Desk",
-        })
-        assert r_login.status_code == 200
-        assert r_login.json()["email"] == "pytest.publisher@proofloop.ai"
-        assert "default_project_id" in r_login.json()
-
         r_ds = client.get("/api/v1/datasets")
         assert r_ds.status_code == 200
         assert len(r_ds.json()["datasets"]) >= 4
@@ -437,9 +428,9 @@ def test_google_login_and_multi_account_isolation():
         assert r_alice.status_code == 200
         alice = r_alice.json()
         assert alice["auth_provider"] == "google"
+        assert "." in alice["session_token"]  # Signed HMAC token format: payload.sig
         headers_alice = {
-            "x-publisher-user-id": str(alice["user_id"]),
-            "x-publisher-project-id": alice["default_project_id"],
+            "Authorization": f"Bearer {alice['session_token']}",
         }
 
         r_bob = client.post("/api/v1/auth/google", json={
@@ -451,9 +442,20 @@ def test_google_login_and_multi_account_isolation():
         assert bob["user_id"] != alice["user_id"]
         assert bob["default_project_id"] != alice["default_project_id"]
         headers_bob = {
-            "x-publisher-user-id": str(bob["user_id"]),
-            "x-publisher-project-id": bob["default_project_id"],
+            "Authorization": f"Bearer {bob['session_token']}",
         }
+
+        # Security check: forged/tampered Bearer tokens must fail with 401
+        assert client.get(
+            "/api/v1/dashboard",
+            headers={"Authorization": f"Bearer {alice['session_token'][:-4]}AAAA"},
+        ).status_code == 401
+        # Security check: legacy insecure publisher/login endpoint is removed
+        assert client.post("/api/v1/auth/publisher/login", json={
+            "full_name": "Attacker",
+            "email": "attacker@example.com",
+            "access_code": "wrong",
+        }).status_code in (404, 405)
 
         # Alice uploads a private CSV
         csv_lines = ["f1,f2,target\n"] + [

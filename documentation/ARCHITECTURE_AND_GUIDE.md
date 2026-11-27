@@ -31,7 +31,7 @@ PROOFLOOP acts like a ruthless peer reviewer built directly into software:
 | `proofloop/core/models.py` | Builds Scikit-Learn pipelines (`StandardScaler` inside `Pipeline` so scaling never leaks test statistics into training!). |
 | `proofloop/core/metrics.py` | Computes Accuracy, Balanced Accuracy, Precision, Recall, F1, ROC-AUC, Bootstrap CI, and Cohen's d. |
 | `proofloop/engine/runner.py` | Executes single splits and Stratified K-Fold evaluations cleanly and measures fit time. |
-| `proofloop/engine/adversarial.py` | The **heart of our innovation**: runs all 6 falsification attacks. |
+| `proofloop/engine/adversarial.py` | Core falsification engine: runs the 7 core ASVL attacks (augmented to 18 total vectors by `quality_diagnostics.py` and `causal.py` in `AdversarialAgent`). |
 | `proofloop/engine/verifier.py` | Runs Paired t-test + Wilcoxon + Bootstrap CI and deducts points transparently in the **Score Audit**. |
 | `proofloop/agents/` | The **7 Research Agents**: `HypothesisAgent`, `ExperimentAgent`, `ExecutionAgent`, `AdversarialAgent`, `VerificationAgent`, `EvidenceAgent`, and `ProofLoopOrchestrator`. |
 | `proofloop/database/` | 10-table SQLAlchemy database schema (`users`, `projects`, `datasets`, `hypotheses`, `experiments`, `model_results`, `challenges`, `verifications`, `evidence`, `reports`). Works with SQLite locally and PostgreSQL in Docker/cloud. |
@@ -65,4 +65,4 @@ Then visit **http://localhost:5173** in your browser!
 ---
 
 ## 4. Hackathon & Interview Pitch (30-Second Script)
-> "Standard ML workflows only check *if* a model scores well—they blindly accept 99% accuracy even when caused by data leakage, lucky random seeds, or imbalanced classes. We built **PROOFLOOP AI**, a 7-agent autonomous research verification platform powered by an **Adversarial Self-Verification Loop (ASVL)**. Before accepting any hypothesis, our system tries to falsify it across 6 adversarial stress tests and verifies improvements with 95% Bootstrap Confidence Intervals and paired hypothesis tests—cutting false experimental acceptance rates down to 0% with full SHA-256 provenance."
+> "Standard ML workflows only check *if* a model scores well—they blindly accept 99% accuracy even when caused by data leakage, lucky random seeds, or imbalanced classes. We built **PROOFLOOP AI**, a 7-agent autonomous research verification platform powered by an **Adversarial Self-Verification Loop (ASVL)**. Before accepting any hypothesis, our system tries to falsify it across 18 adversarial, quality, and causal verification vectors and verifies improvements with 95% Bootstrap Confidence Intervals, sequential E-values, and paired hypothesis tests—cutting false experimental acceptance rates down to 0% with full SHA-256 provenance."
