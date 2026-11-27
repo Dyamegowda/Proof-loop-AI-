@@ -12,7 +12,6 @@ import {
   FileText,
   FlaskConical,
   Layers,
-  LogOut,
   PauseCircle,
   Play,
   RefreshCw,
@@ -28,7 +27,7 @@ import {
   UserCheck,
   XCircle,
 } from 'lucide-react';
-import { api, setPublisherSession } from './api';
+import { api } from './api';
 import {
   BootstrapCIChart,
   CalibrationCurveChart,
@@ -41,7 +40,6 @@ import {
 } from './components/Charts';
 import { HashLedgerPanel } from './components/HashLedgerPanel';
 import { KnowledgeGraphView } from './components/KnowledgeGraphView';
-import { PublisherLogin } from './components/PublisherLogin';
 
 const MODELS = [
   { id: 'logistic_regression', label: 'Logistic Regression / Ridge Linear Baseline' },
@@ -69,8 +67,6 @@ const REGRESSION_METRICS = [
   { id: 'neg_mae', label: 'Negative MAE (-MAE)' },
 ];
 
-const STORAGE_PUB_KEY = 'proofloop_publisher_session';
-
 function VerdictBadge({ verdict }) {
   if (verdict === 'SUPPORTED') {
     return (
@@ -94,20 +90,6 @@ function VerdictBadge({ verdict }) {
 }
 
 export default function App() {
-  const [publisher, setPublisher] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_PUB_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setPublisherSession(parsed);
-        return parsed;
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  });
-
   const [activePage, setActivePage] = useState('dashboard'); // dashboard | testing | results | benchmark
   const [resultSubTab, setResultSubTab] = useState('verdict'); // verdict | audits | stats | provenance | reports
   const [activeDatasetId, setActiveDatasetId] = useState('diabetes_clinical');
@@ -132,7 +114,7 @@ export default function App() {
     dataset_name: 'diabetes_clinical',
     target_metric: 'accuracy',
     expected_margin: 0.015,
-    project_id: publisher?.default_project_id || 'PROJ-CORE-01',
+    project_id: 'PROJ-CORE-01',
     inject_leakage: false,
     noise_level: 0.0,
     imbalance_ratio: '',
@@ -206,10 +188,8 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (publisher) {
-      loadAll();
-    }
-  }, [publisher]);
+    loadAll();
+  }, []);
 
   const inspectDatasetById = async (id = activeDatasetId, leak = inspectLeakage) => {
     if (!id) return;
@@ -223,10 +203,10 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (publisher && (activePage === 'testing' || activePage === 'results')) {
+    if (activePage === 'testing' || activePage === 'results') {
       inspectDatasetById(activeDatasetId, inspectLeakage);
     }
-  }, [publisher, activePage, activeDatasetId, inspectLeakage]);
+  }, [activePage, activeDatasetId, inspectLeakage]);
 
   const fetchAdaptiveRecommendation = async (dsId = activeDatasetId) => {
     if (!dsId) return;
@@ -251,16 +231,16 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (publisher && activePage === 'testing') {
+    if (activePage === 'testing') {
       fetchAdaptiveRecommendation(activeDatasetId);
     }
-  }, [publisher, activePage, activeDatasetId]);
+  }, [activePage, activeDatasetId]);
 
   useEffect(() => {
-    if (publisher && activePage === 'results' && resultSubTab === 'provenance') {
+    if (activePage === 'results' && resultSubTab === 'provenance') {
       fetchKnowledgeGraph(activeDatasetId, kgScopeAll);
     }
-  }, [publisher, activePage, resultSubTab, activeDatasetId, kgScopeAll, currentResultExp?.experiment_id]);
+  }, [activePage, resultSubTab, activeDatasetId, kgScopeAll, currentResultExp?.experiment_id]);
 
   useEffect(() => {
     setReplayResult(null);
@@ -316,45 +296,6 @@ export default function App() {
       setActivePage(targetPage);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  };
-
-  const handlePublisherAuth = (session) => {
-    try {
-      localStorage.setItem(STORAGE_PUB_KEY, JSON.stringify(session));
-    } catch {
-      // ignore storage quota issue
-    }
-    setPublisherSession(session);
-    setDashboard(null);
-    setSelectedExp(null);
-    setActivePage('dashboard');
-    setPublisher(session);
-    setForm((prev) => ({
-      ...prev,
-      project_id: session.default_project_id || prev.project_id,
-    }));
-    setNotice(`Signed in with Google as ${session.full_name} (${session.email}).`);
-  };
-
-  const handleLogout = () => {
-    try {
-      localStorage.removeItem(STORAGE_PUB_KEY);
-    } catch {
-      // ignore
-    }
-    setPublisherSession(null);
-    setPublisher(null);
-    setDashboard(null);
-    setDatasets([]);
-    setSelectedExp(null);
-    setActiveDatasetId('diabetes_clinical');
-    setDatasetInfo(null);
-    setRecommendation(null);
-    setKnowledgeGraph(null);
-    setReplayResult(null);
-    setBenchmarkData(null);
-    setNotice('');
-    setError('');
   };
 
   const handleParseNL = async () => {
@@ -628,8 +569,8 @@ export default function App() {
       const updated = await api.submitDecision(currentResultExp.experiment_id, {
         decision,
         rationale: humanRationale,
-        reviewer_name: publisher.full_name,
-        reviewer_email: publisher.email,
+        reviewer_name: 'Lead Researcher',
+        reviewer_email: 'researcher@proofloop.ai',
       });
       setSelectedExp(updated);
       setHumanRationale('');
@@ -653,8 +594,8 @@ export default function App() {
         drop_columns: interveneCols,
         deduplicate: interveneDedupe,
         class_weight: currentResultExp.proposed_remediation?.class_weight || null,
-        reviewer_name: publisher.full_name,
-        reviewer_email: publisher.email,
+        reviewer_name: 'Lead Researcher',
+        reviewer_email: 'researcher@proofloop.ai',
         rationale: humanRationale,
       });
       setSelectedExp(updated);
@@ -672,11 +613,6 @@ export default function App() {
       setSubmittingHuman(false);
     }
   };
-
-  // Show Publisher Login Portal first if unauthenticated
-  if (!publisher) {
-    return <PublisherLogin onAuthenticated={handlePublisherAuth} />;
-  }
 
   const navItems = [
     { id: 'dashboard', label: '1. Overview' },
@@ -785,7 +721,7 @@ export default function App() {
               >
                 {(dashboard?.projects?.length
                   ? dashboard.projects
-                  : [{ id: form.project_id, name: `${publisher.organization} Desk` }]
+                  : [{ id: form.project_id, name: 'Core Research Workspace' }]
                 ).map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -829,26 +765,11 @@ export default function App() {
             </button>
             <div
               className="avatar-chip"
-              title={`${publisher.full_name} (${publisher.email})`}
+              title={`Active Dataset: ${activeDatasetId}`}
             >
-              {publisher.avatar_url ? (
-                <img
-                  src={publisher.avatar_url}
-                  alt=""
-                  style={{ width: 18, height: 18, borderRadius: '50%', objectFit: 'cover', marginRight: 4 }}
-                />
-              ) : (
-                <span className="dot" style={{ background: 'var(--emerald-bright)', marginRight: 2 }} />
-              )}
-              {publisher.full_name.split(' ')[0]} ({publisher.email})
+              <span className="dot" style={{ background: 'var(--emerald-bright)', marginRight: 2 }} />
+              Dataset: {activeDatasetId}
             </div>
-            <button
-              className="icon-btn"
-              onClick={handleLogout}
-              title="Sign Out Publisher"
-            >
-              <LogOut size={15} />
-            </button>
           </div>
         </div>
       </header>
@@ -871,7 +792,7 @@ export default function App() {
             <section className="hero-banner">
               <div>
                 <div className="hero-eyebrow">
-                  Signed in as <strong>{publisher.full_name}</strong> · {publisher.organization}
+                  PROOFLOOP AI · Autonomous Hypothesis Testing &amp; Verification
                 </div>
                 <h1 className="hero-title">Pick a dataset, test it cleanly, verify every claim</h1>
                 {showTooltips && (
@@ -2529,7 +2450,7 @@ export default function App() {
           </span>
           <span>{showTooltips ? 'on' : 'off'}</span>
         </div>
-        <div>PROOFLOOP AI · Publisher Session ({publisher.email}) · Active Dataset: {activeDatasetId}</div>
+        <div>PROOFLOOP AI · Active Dataset: {activeDatasetId}</div>
         <div>7 Coordinated Agents Ready</div>
       </footer>
     </div>
